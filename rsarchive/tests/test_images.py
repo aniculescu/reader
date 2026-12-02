@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import types
 import unittest
 import urllib.error
 import urllib.request
@@ -135,6 +136,34 @@ class SameNameDifferentFolderTest(unittest.TestCase):
         self.download(first, tafel)
         self.assertEqual(first.local_path, os.path.join(self.dir, "GA183", "183-01.webp"))
         self.assertEqual(tafel.local_path, os.path.join(self.dir, "GA183", "183-T01.webp"))
+
+
+class SolTafelNamesTest(unittest.TestCase):
+    """GA 221's SOL pages place blackboard drawings named images/Tafel_N.webp in the
+    English text. They are Tafeln, not sketches: listed for the ⟦TEMP-TAFEL⟧ note,
+    saved as {ga}-T{NN}, and never embedded."""
+
+    PAGE = ('<html><body><div class="contentBegins"><h3>5. Knowledge of the Earth</h3>'
+            '<p><span class="paragraphMarker">[ 23 ] </span>A paragraph before the board.</p>'
+            '<p><img src="images/Tafel_1.webp" alt="Blackboard Drawing"></p>'
+            '<p><span class="paragraphMarker">[ 24 ] </span>One need only keep this in mind.</p>'
+            '<p><img src="images/221-02.webp" alt="Sketch"></p>'
+            '<p><span class="paragraphMarker">[ 25 ] </span>After the sketch, long enough.</p>'
+            "</div></body></html>")
+    URL = "https://rsarchive.org/Lectures/GA221/English/SOL/19230210p01.html"
+
+    def test_discovered_as_a_tafel_with_the_volume_name(self):
+        found = images.discover_images(types.SimpleNamespace(ga="221", url=self.URL), self.PAGE)
+        self.assertEqual([(t.num, t.filename, t.url) for t in found.tafeln], [
+            (1, "221-T01.webp", "https://rsarchive.org/Lectures/GA221/English/SOL/images/Tafel_1.webp")])
+        self.assertEqual([s.filename for s in found.sketches], ["221-02.webp"])
+
+    def test_the_body_keeps_it_as_a_tafel_so_it_is_not_embedded(self):
+        from rsarchive.parse import extract_body
+        blocks, _ = extract_body(self.PAGE)
+        lecture = types.SimpleNamespace(url=self.URL, body=blocks)
+        self.assertEqual([b.img_kind for b in blocks if b.type == "image"], [IMAGE_TAFEL, IMAGE_SKETCH])
+        self.assertEqual([s.filename for s in images.body_sketches(lecture)], ["221-02.webp"])
 
 
 if __name__ == "__main__":

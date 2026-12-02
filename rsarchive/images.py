@@ -58,7 +58,8 @@ def _abs(src: str, page_url: str) -> str:
 
 
 def discover_images(entry, page_html: str) -> Images:
-    """Scan a lecture page for sketches ``{ga}-{NN}.webp`` and tafeln ``{ga}-T{NN}.webp``.
+    """Scan a lecture page for sketches ``{ga}-{NN}.webp`` and tafeln ``{ga}-T{NN}.webp``
+    (or SOL's ``Tafel_{N}.webp``).
 
     ``entry`` is any object exposing ``ga`` / ``url`` (an
     :class:`~rsarchive.fetch.IndexEntry` or a :class:`~rsarchive.models.Lecture`). Tafeln
@@ -75,6 +76,7 @@ def discover_images(entry, page_html: str) -> Images:
 
     tafel_re = re.compile(rf"(?:^|/){re.escape(ga)}-T(\d{{2}})\.webp$", re.I)
     sketch_re = re.compile(rf"(?:^|/){re.escape(ga)}-(\d{{2}})\.webp$", re.I)
+    sol_tafel_re = re.compile(r"/Tafel[_-]?(\d+)(\.(?:webp|png|jpe?g|gif))$", re.I)
 
     tafeln: dict[int, Image] = {}
     sketches: dict[int, Image] = {}
@@ -92,9 +94,19 @@ def discover_images(entry, page_html: str) -> Images:
             tafeln[num] = Image(kind=IMAGE_TAFEL, num=num, url=url,
                                 filename=f"{ga}-T{num:02d}.webp")
 
+    # SOL names some volumes' boards "Tafel_1.webp" (GA 221), numbered across the volume
+    # and placed in the English text. Saved as "{ga}-T{NN}", where tafel-pdf finds them.
     for img in soup.find_all("img"):
         url = _abs(img.get("src", ""), page_url)
-        if tafel_re.search(url):
+        m = sol_tafel_re.search(url)
+        if m and int(m.group(1)) not in tafeln:
+            num = int(m.group(1))
+            tafeln[num] = Image(kind=IMAGE_TAFEL, num=num, url=url,
+                                filename=f"{ga}-T{num:02d}{m.group(2).lower()}")
+
+    for img in soup.find_all("img"):
+        url = _abs(img.get("src", ""), page_url)
+        if tafel_re.search(url) or sol_tafel_re.search(url):
             continue  # a tafel, already handled
         m = sketch_re.search(url)
         if not m:

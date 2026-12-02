@@ -161,6 +161,8 @@ _BR_RE = re.compile(r"<br\s*/?>", re.I)
 # and skip site chrome (logos, sidebar, social, Media thumbnails, COTS, etc.).
 _IMG_RE = re.compile(r'<img\b[^>]*?src="([^"]+)"[^>]*>', re.I)
 _IMG_ALT = re.compile(r'\balt="([^"]*)"', re.I)
+# A blackboard drawing: "{ga}-T{NN}.webp", or SOL's "images/Tafel_1.webp" (GA 221).
+_TAFEL_SRC = re.compile(r"-T\d+\.|(?:^|/)Tafel[_-]?\d+\.", re.I)
 _IMG_CHROME = re.compile(
     r"(logo|banner|button|sidebar|social|newsletter|/Media/|cots|printer|timeline|"
     r"practice|philosophy|karma|christmas|foundstone|savethebooks|facebook|instagram|"
@@ -459,7 +461,7 @@ def _extract_paragraphs(page: str, fn_alloc: Callable[[List[Run]], int]) -> List
         if _IMG_CHROME.search(src):
             continue
         am = _IMG_ALT.search(im.group(0))
-        kind = IMAGE_TAFEL if re.search(r"-T\d+\.", src, re.I) else IMAGE_SKETCH
+        kind = IMAGE_TAFEL if _TAFEL_SRC.search(src) else IMAGE_SKETCH
         items.append((im.start(), Block.image(src, am.group(1) if am else "", kind)))
 
     # Section labels, diagram legends and tables of the article itself. Only read inside
