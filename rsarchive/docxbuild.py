@@ -25,8 +25,8 @@ What is preserved from the proven scripts (do NOT regress these):
   * Byte-for-byte zip repackage (preserve ``date_time`` / ``compress_type`` /
     ``external_attr`` / ``internal_attr`` / ``create_system``; substitute only changed
     parts) and XML well-formedness validation before writing.
-  * Idempotency: a lecture whose escaped Heading1 title already appears in
-    ``document.xml`` is skipped.
+  * Idempotency: a lecture whose Heading1 title and date line already open a lecture in
+    ``document.xml`` is skipped. Lectures that share a title but not a date are kept.
   * Chronological-ascending ordering via :meth:`Lecture.sort_key`.
 
 The template MUST supply the ``Heading1`` / ``Subtitle`` / ``SubtleEmphasis`` /
@@ -36,6 +36,7 @@ The template MUST supply the ``Heading1`` / ``Subtitle`` / ``SubtleEmphasis`` /
 
 from __future__ import annotations
 
+import html
 import os
 import re
 import zipfile
@@ -476,6 +477,28 @@ def drop_leading_break(doc: str) -> str:
     return doc
 
 
+def _lectures_in(doc: str) -> set:
+    """``(title, date)`` of every lecture opening in ``doc``: each Heading1 with the first
+    date line among the three paragraphs below it, or ``""`` when it has none."""
+    paras = _PARA_RE.findall(doc)
+
+    def text(p: str) -> str:
+        return html.unescape("".join(re.findall(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>", p))).strip()
+
+    found = set()
+    for i, p in enumerate(paras):
+        if '<w:pStyle w:val="Heading1"/>' not in p:
+            continue
+        date = next((m.group(0) for q in paras[i + 1:i + 4]
+                     for m in [_DATE_LINE.match(text(q))] if m), "")
+        found.add((text(p), date))
+    return found
+
+
+_DATE_LINE = re.compile(r"(?:January|February|March|April|May|June|July|August|September"
+                        r"|October|November|December) \d{1,2}, \d{4}")
+
+
 def _insert(doc: str, fragment: str, place: str,
             before_title: Optional[str]) -> str:
     """Insert `fragment` into document.xml per the placement rule and return the new doc.
@@ -531,9 +554,9 @@ def add_lectures(template_docx: str, out_docx: str, lectures: List[Lecture],
     last) UNLESS ``preserve_order`` is set, in which case the caller's order is used
     verbatim. A published compilation's order is editorial rather than chronological —
     the Psychoanalysis anthology prints 1917, 1917, 1912, 1912, 1921 — and sorting it
-    would silently destroy the book's structure. A lecture whose escaped Heading1 title
-    already appears in ``document.xml`` (or
-    was already emitted in this batch) is skipped for idempotency. Drawing ids continue
+    would silently destroy the book's structure. A lecture already in ``document.xml``
+    (a Heading1 with its title over its date line) or already emitted in this batch is
+    skipped for idempotency. Drawing ids continue
     from ``max_drawing_id(document.xml)`` (floored at ``ORNAMENT_DOCPR_ID``) and footnote
     ids continue from the current max in ``word/footnotes.xml`` across ALL inserted
     lectures. All lecture blocks are concatenated in chronological order and inserted at a
@@ -559,18 +582,21 @@ def add_lectures(template_docx: str, out_docx: str, lectures: List[Lecture],
 
     blocks: List[str] = []
     all_defs: List[Tuple[int, List[Run]]] = []
-    emitted_titles = set()
+    emitted = set()
+    present = _lectures_in(doc)
 
     for lec in ordered:
-        esc_title = xml_escape(lec.title)
-        # Idempotency: skip if the title is already in the template or in this batch.
-        if esc_title in doc or esc_title in emitted_titles:
+        # Idempotency: skip a lecture already in the template or in this batch. Lectures of
+        # one cycle can share a title (GA 221 prints three "Moral Motivations and Physical
+        # Effectiveness in Human Beings"), so the date tells them apart.
+        key = (lec.title.strip(), lec.date_display)
+        if key in present or (lec.title.strip(), "") in present or key in emitted:
             continue
         docpr_id = next_docpr
         pic_id = docpr_id + 1
         block, defs = build_lecture_block(lec, docpr_id, pic_id, next_fid, template_styles)
         blocks.append(block)
-        emitted_titles.add(esc_title)
+        emitted.add(key)
         all_defs.extend(defs)
         next_docpr = pic_id + 1
         next_fid += len(defs)

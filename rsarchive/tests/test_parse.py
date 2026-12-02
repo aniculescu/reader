@@ -315,6 +315,32 @@ class TestArticleContainer(ParseTestBase):
         self.assertNotIn("Sidebar.", text)
 
 
+class TestTitleCompletion(unittest.TestCase):
+    """GA 221's index cuts one title off mid-word; the page's heading finishes it."""
+
+    def page(self, heading):
+        return ('<html><body><h1>The Rudolf Steiner Archive</h1><div class="contentBegins">'
+                "<h3>%s</h3><p>[ 1 ] Text of the lecture, long enough to count.</p></div>"
+                "</body></html>" % heading)
+
+    def title(self, index_title, heading):
+        from rsarchive.parse import _complete_title
+        return _complete_title(index_title, self.page(heading))
+
+    def test_a_word_cut_off_is_completed(self):
+        self.assertEqual(self.title("The Night Person and the Day Perso",
+                                    "3. The Night Person and the Day Person. In Pure Thought"),
+                         "The Night Person and the Day Person")
+
+    def test_a_whole_title_keeps_its_wording(self):
+        for index_title, heading in (
+                ("The Night Person and the Day Person", "2. The Night Person and the Day Person. Can"),
+                ("Moral Motivations", "7. Moral Impulses"),
+                ("First Lecture", "First Lecture"),
+                ("Lecture IV", "Lecture IV.")):
+            self.assertEqual(self.title(index_title, heading), index_title)
+
+
 class TestUnclosedParagraphs(ParseTestBase):
     """GA 212's SOL pages leave some paragraphs unclosed, or close them with a mangled
     "p>", and type one marker as "[ 42]". Each paragraph must stay its own block."""

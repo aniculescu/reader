@@ -140,5 +140,52 @@ class LeadingBreakTest(unittest.TestCase):
         self.assertIn("Contents", paras[0])
 
 
+class SharedTitleTest(unittest.TestCase):
+    """GA 221 prints three lectures as "Moral Motivations…": all three must be built, and
+    a second run over the result must add none of them again."""
+
+    TEMPLATE = os.path.join(os.path.dirname(__file__), "..", "..", "templates", "print-template.docx")
+
+    def lecture(self, day):
+        from rsarchive.models import Block, Lecture, Positions
+        return Lecture(ga="221", url="https://rsarchive.org/x/1923021%dp01.html" % day,
+                       title="Moral Motivations", date_iso="1923-02-1%d" % day,
+                       date_display="February 1%d, 1923" % day, city="Dornach",
+                       positions=Positions(),
+                       body=[Block.paragraph([Run.text_run("[ 1 ] Day %d." % day)]),
+                             Block.paragraph([Run.text_run("[ 2 ] Later on day %d." % day)])])
+
+    def headings(self, path):
+        with zipfile.ZipFile(path) as z:
+            doc = z.read("word/document.xml").decode()
+        return re.findall(r'<w:pStyle w:val="Heading1"/>.*?<w:t[^>]*>([^<]*)</w:t>', doc)
+
+    def test_lectures_sharing_a_title_are_all_built_once(self):
+        d = tempfile.mkdtemp()
+        first, again = os.path.join(d, "book.docx"), os.path.join(d, "again.docx")
+        lectures = [self.lecture(6), self.lecture(7), self.lecture(8)]
+        docxbuild.add_lectures(self.TEMPLATE, first, lectures + [self.lecture(7)])
+        self.assertEqual(self.headings(first), ["Moral Motivations"] * 3)
+        docxbuild.add_lectures(first, again, lectures)
+        self.assertEqual(self.headings(again), ["Moral Motivations"] * 3)
+
+    def test_a_sketch_goes_into_the_lecture_with_its_date(self):
+        d = tempfile.mkdtemp()
+        book, png = os.path.join(d, "book.docx"), os.path.join(d, "sketch.png")
+        docxbuild.add_lectures(self.TEMPLATE, book, [self.lecture(6), self.lecture(7)])
+        with zipfile.ZipFile(self.TEMPLATE) as z, open(png, "wb") as f:
+            f.write(z.read("word/media/image1.png"))
+        with self.assertRaises(LookupError):            # ambiguous without the date
+            illustrations.embed_illustration(book, png, "Moral Motivations", "[ 2 ] Later")
+        illustrations.embed_illustration(book, png, "Moral Motivations", "[ 2 ] Later",
+                                         lecture_date="February 17, 1923")
+        with zipfile.ZipFile(book) as z:
+            paras = re.findall(r"<w:p\b.*?</w:p>", z.read("word/document.xml").decode(), re.S)
+        day7 = next(i for i, p in enumerate(paras) if "Later on day 7." in p)
+        day6 = next(i for i, p in enumerate(paras) if "Later on day 6." in p)
+        self.assertIn("<w:drawing", paras[day7 - 1])
+        self.assertNotIn("<w:drawing", paras[day6 - 1])
+
+
 if __name__ == "__main__":
     unittest.main()

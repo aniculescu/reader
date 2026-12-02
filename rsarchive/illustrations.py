@@ -176,9 +176,11 @@ def embed_illustration(
     width_emu: int = DEFAULT_WIDTH_EMU,
     out: Optional[str] = None,
     after_prefix: str = "",
+    lecture_date: str = "",
 ) -> None:
     """Embed ``image`` (a PNG sketch) as a centered inline drawing inserted BEFORE the
-    paragraph — scoped to the lecture whose Heading1 == ``lecture_title`` — whose text
+    paragraph — scoped to the lecture whose Heading1 == ``lecture_title`` (and, when
+    several share that title, whose date line holds ``lecture_date``) — whose text
     starts with ``before_prefix``. A sketch that closes its lecture has no paragraph
     after it; pass ``before_prefix=""`` and ``after_prefix`` (the text of the paragraph
     it follows) to insert it AFTER that paragraph instead.
@@ -218,7 +220,16 @@ def embed_illustration(
         for i, m in enumerate(paras)
         if "Heading1" in m.group(0)
     ]
-    lec_start = next((i for i, t in heads if t == lecture_title), None)
+    starts = [i for i, t in heads if t == lecture_title]
+    if len(starts) > 1 and lecture_date:
+        # Lectures of one cycle can share a title (GA 221); the date line tells them apart.
+        starts = [i for i in starts
+                  if any(lecture_date in para_text(paras[j].group(0))
+                         for j in range(i + 1, min(i + 4, len(paras))))]
+    if len(starts) > 1:
+        raise LookupError(f"{len(starts)} lectures are titled {lecture_title!r}; "
+                          "give the lecture's date to choose one.")
+    lec_start = starts[0] if starts else None
     if lec_start is None:
         raise LookupError(f"Lecture title not found: {lecture_title}")
     lec_end = next((i for i, t in heads if i > lec_start), len(paras))
@@ -683,5 +694,6 @@ def embed_lecture_sketches(
             width_emu=width,
             out=target_doc,
             after_prefix=sk.after_prefix,
+            lecture_date=lecture.date_display,
         )
         first = False

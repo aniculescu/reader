@@ -553,6 +553,24 @@ def _attr(entry: "IndexEntry", name: str) -> str:
     return getattr(entry, name, "") or ""
 
 
+def _complete_title(title: str, page_html: str) -> str:
+    """Finish an index title that was cut off mid-word, using the page's own heading.
+
+    GA 221's index lists "The Night Person and the Day Perso" for a page headed
+    "3. The Night Person and the Day Person. In ‘Pure Thought …’". Only the cut-off word
+    is completed. The index title stays authoritative, so the heading's subtitle is not
+    taken over, and any other mismatch leaves the title as it is.
+    """
+    content = _CONTENT_OPEN.search(page_html)
+    m = re.search(r"<h3\b[^>]*>(.*?)</h3>", page_html[content.end():] if content else "", re.S)
+    if not title or not m or not title[-1].isalpha():
+        return title
+    heading = re.sub(r"^\d+\.\s*", "", _plain(m.group(1)))
+    rest = heading[len(title):] if heading.startswith(title) else ""
+    word = re.match(r"[^\W\d_]+", rest)
+    return title + word.group(0) if word else title
+
+
 def extract_lecture(entry: "IndexEntry", page_html: str) -> Lecture:
     """Compose a full :class:`Lecture` from an ``IndexEntry`` and the page HTML.
 
@@ -569,7 +587,7 @@ def extract_lecture(entry: "IndexEntry", page_html: str) -> Lecture:
         ga=_attr(entry, "ga"),
         url=url,
         edition_path=_edition_path_of(url),
-        title=_attr(entry, "title"),
+        title=_complete_title(_attr(entry, "title"), page_html),
         cycle_title=_attr(entry, "cycle_title"),
         cycle_url=_attr(entry, "cycle_url"),
         book_title=_attr(entry, "book_title"),
