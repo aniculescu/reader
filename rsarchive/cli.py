@@ -679,8 +679,7 @@ def build_parser() -> argparse.ArgumentParser:
     wp = sub.add_parser("word-pdf", help="render a .docx to PDF with Microsoft Word (a copy; "
                                          "your open documents are never touched)")
     wp.add_argument("docx")
-    wp.add_argument("--out", help="PDF path (default: the run's folder under "
-                                  "temp_translations/.word_pdf/)")
+    wp.add_argument("--out", help="PDF path (default: this run's subfolder in the work directory)")
     wp.add_argument("--work-dir", help="where Word's copy is made")
     wp.add_argument("--timeout", type=int, default=600, help="seconds (default 600)")
     wp.set_defaults(func=cmd_word_pdf)

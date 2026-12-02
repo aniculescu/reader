@@ -52,7 +52,8 @@ New edits get a new script that imports the shared helpers. Don't re-run an earl
 The owner works in Word alongside these sessions. A script once took `active document`, which turned out to be the owner's own open book, and closed it.
 - Before opening, record which documents are already open. Only save or close documents your script opened.
 - Never fall back to `active document`. If the target isn't found, stop and report.
-- Work on copies in an ignored folder. A `~$` lock file next to a document means Word has it open.
+- Word stages proof copies in `temp_translations/ReaderProofs` by default. Pass `--work-dir` to choose a different proof folder. A `~$` lock file next to a document means Word has it open.
+- If Word's sandbox has no grant for the proof folder, Word shows "Grant File Access" for the copy and the render times out (AppleEvent -1712). `word-pdf` then deletes the copy, so the dialog is stale: cancel only that dialog, after checking that it names the proof copy. The owner has to grant the folder in Word before the next render.
 
 `rsarchive/wordpdf.py` (`word-pdf`) follows these rules. Use it rather than writing a new script. Quirks of the installed Word, for anything it doesn't cover:
 - `full name of d` and `document "x.docx"` (by name) return `missing value`.

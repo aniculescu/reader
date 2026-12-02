@@ -16,8 +16,8 @@ documents:
 * Only that copy is saved (as PDF) and closed, without saving. Nothing else is
   addressed, and Word is never quit.
 
-The work folder defaults to ``temp_translations/.word_pdf/``, which Word can read and
-write without a sandbox prompt. Usage::
+The proof copies and PDFs are staged in ``temp_translations/ReaderProofs``
+by default. Pass ``--work-dir`` to use another folder. Usage::
 
     python3 -m rsarchive.cli word-pdf "exports/(GA-090a) ….docx" [--out book.pdf]
 """
@@ -32,8 +32,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-ROOT = Path(__file__).resolve().parents[1]
-WORK_DIR = ROOT / "temp_translations" / ".word_pdf"
+WORK_DIR = Path(__file__).resolve().parents[1] / "temp_translations" / "ReaderProofs"
 WORD_APP = Path("/Applications/Microsoft Word.app")
 
 # argv: the copy's POSIX path, the PDF's POSIX path, the copy's file name, ":" + the
