@@ -16,8 +16,12 @@ These instructions apply to every task in this project.
 ## Maintain the translation dictionary
 
 - Consult the project's anthroposophical German dictionary whenever relevant to translation, terminology review, or corrections.
-- Current dictionary: `.private/dictionary/Anthroposophy German Dictionary - Overview.csv` in the private overlay (see `docs/agent-notes.md`). `~/Downloads/Anthroposophy German Dictionary - Overview.csv` is a symlink to it for older scripts. Edit the file, not the link.
-- Incorporate relevant, source-supported additions and corrections into the existing dictionary as part of the same task, rather than leaving them only in a report or temporary copy.
+- Canonical editorial dictionary: `.private/dictionary/Anthroposophy German Dictionary.xlsx` in the private overlay (see `docs/agent-notes.md`).
+- The compatibility CSV at `.private/dictionary/Anthroposophy German Dictionary - Overview.csv` is a generated/interim export. `~/Downloads/Anthroposophy German Dictionary - Overview.csv` is a symlink to that CSV for older scripts. Do not treat either CSV path as the editorial source of truth.
+- Use the `Senses`, `Examples`, `Sources`, and `Forms` sheets as designed. Add distinct contextual meanings as separate sense rows and store every attested passage in `Examples`.
+- Cite Steiner works by GA number (including any suffix) and title. Use a bare filename for file-based sources when needed. Keep local filesystem paths out of dictionary data and releases.
+- Incorporate relevant, source-supported additions and corrections into the workbook as part of the same task, rather than leaving them only in a report or temporary copy.
+- Agents may create imported, candidate, or provisional records. Do not create or change a record to approved without explicit review.
 - Ask the user instead of guessing when the meaning, preferred translation, or suitability of a dictionary change is uncertain. Do not record an unconfirmed interpretation as settled terminology. Continue unrelated work while awaiting clarification when possible.
 - Preserve valid existing meanings and add contextual qualifications for sense-specific translations. Do not replace every occurrence or overwrite a general definition on the strength of one passage.
-- Clearly state if the dictionary cannot be accessed or updated. At handoff, state whether it was updated and briefly identify any changes or pending questions. Never claim an update without verifying the saved file.
+- Clearly state if the dictionary cannot be accessed or updated. At handoff, state whether it was updated and briefly identify any changes or pending questions. Never claim an update without verifying the saved workbook.
