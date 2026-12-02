@@ -325,6 +325,13 @@ class AttachAnthologyTest(unittest.TestCase):
                 if r.kind == models.RUN_FOOTNOTE]
         self.assertEqual(len(refs), 1)
 
+    def test_anchor_preserves_original_whitespace_after_the_match(self):
+        lectures = [lecture("1917-11-11", "Max Dessoir wrote  about the soul.")]
+        apparatus.attach(lectures, self.ap)
+        paragraph = lectures[0].body[0]
+        text = "".join(r.text for r in paragraph.runs if r.kind != models.RUN_FOOTNOTE)
+        self.assertEqual(text, "Max Dessoir wrote  about the soul.")
+
     def test_the_endnote_line_references_only_the_notes_it_collected(self):
         # p.121 cannot be anchored, p.124 can: the collected notes are NOT the trailing
         # run of ids, so a count-and-offset marker would point at the anchored one and

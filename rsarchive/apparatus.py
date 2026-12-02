@@ -554,13 +554,22 @@ def _insert_ref(lec: models.Lecture, term: str, fn_id: int) -> bool:
                 continue
             if needle not in _norm(run.text):
                 continue
-            # Place the marker after the matched phrase, at a word boundary.
-            words = run.text.split()
-            cut = len(run.text)
-            for w in range(len(words), 0, -1):
-                if needle in _norm(" ".join(words[:w])):
-                    cut = len(" ".join(words[:w]))
-                    break
+            # Place the marker after the matched phrase, at a word boundary. Work from
+            # offsets in the ORIGINAL text: rebuilding a prefix with ``" ".join``
+            # collapses repeated whitespace, so every character after the first doubled
+            # space shifts left and the split can silently delete a later space.
+            hay_words = list(re.finditer(r"[a-z0-9]+", run.text.lower()))
+            needle_words = re.findall(r"[a-z0-9]+", needle)
+            cut = None
+            if needle_words:
+                values = [m.group(0) for m in hay_words]
+                width = len(needle_words)
+                for start in range(0, len(values) - width + 1):
+                    if values[start:start + width] == needle_words:
+                        cut = hay_words[start + width - 1].end()
+                        break
+            if cut is None:
+                continue
             head, tail = run.text[:cut], run.text[cut:]
             new = [models.Run(kind=run.kind, text=head),
                    models.Run.footnote(fn_id)]
