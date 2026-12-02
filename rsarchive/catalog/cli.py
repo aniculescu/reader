@@ -983,8 +983,8 @@ def add_catalog_ops(catsub) -> None:
                     help="with --ga, build only this edition directory, e.g. APC1929 "
                          "— for a volume rsarchive publishes in two translations")
     ep.add_argument("--cover", default=None, metavar="PATH",
-                    help="cover image; with --ga, defaults to the newest "
-                         "temp_covers/*ga<N>*kindle*.jpg when one exists "
+                    help="cover image; with --ga, defaults to the main edition's Kindle "
+                         "cover in temp_covers/GA-NNN/ when one exists "
                          "(otherwise a typographic cover is generated)")
     ep.add_argument("--apparatus", default=None, metavar="PATH",
                     help="use this apparatus Markdown file instead of the one the "

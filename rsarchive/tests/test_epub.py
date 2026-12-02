@@ -271,12 +271,23 @@ class TestCoverLookup(unittest.TestCase):
     """
 
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
         for name in ("rudolf-steiner-ga110-hierarchies-kindle-1600x2560.jpg",
                      "rudolf-steiner-ga118-advent-kindle-1600x2560.jpg",
                      "rudolf-steiner-ga011-akashic-kindle-1600x2560.jpg",
                      "rudolf-steiner-ga115-psychosophy-a5-300dpi.png"):
-            open(os.path.join(self.dir, name), "wb").write(b"x")
+            self.add_cover(name)
+
+    def add_cover(self, name, mtime=None):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(b"x")
+        if mtime is not None:
+            os.utime(path, (mtime, mtime))
+        return path
 
     def find(self, ga):
         hit = epub.find_cover(ga, directory=self.dir)
@@ -297,6 +308,26 @@ class TestCoverLookup(unittest.TestCase):
 
     def test_an_unknown_ga_resolves_to_nothing(self):
         self.assertIsNone(self.find("999"))
+
+    def test_grouped_default_excludes_nested_editions_previews_and_scribe(self):
+        canonical = self.add_cover("GA-118/steiner-ga118-kindle-1600x2560-revised.jpg", 1)
+        for other in ("GA-118/steiner-ga118-kindle-thumbnail.png",
+                      "GA-118/steiner-ga118-kindle-scribe-1860x2480.jpg",
+                      "GA-118/vellum/steiner-ga118-kindle-1600x2560-alt.jpg",
+                      "_series/steiner-ga118-kindle-1600x2560.jpg"):
+            self.add_cover(other, 10)
+        self.assertEqual(epub.find_cover("118", self.dir), canonical)
+
+    def test_letter_suffix_is_not_the_number_only(self):
+        canonical = self.add_cover("GA-090a/steiner-ga90a-amazon-kdp-1600x2560.jpg")
+        self.assertEqual(epub.find_cover("90a", self.dir), canonical)
+        self.assertEqual(epub.find_cover("090a", self.dir), canonical)
+        self.assertIsNone(self.find("90"))
+
+    def test_multi_volume_assets_are_not_a_single_volume_default(self):
+        self.add_cover("steiner-ga130-ga131-kindle-1600x2560.jpg")
+        self.assertIsNone(self.find("130"))
+        self.assertIsNone(self.find("131"))
 
 
 class TestCollectionParts(unittest.TestCase):

@@ -516,7 +516,7 @@ def main() -> int:
     ap.add_argument("--subtitle", default="")
     ap.add_argument("--translator", default="")
     ap.add_argument("--cover", default="",
-                    help="cover image; defaults to temp_covers/*ga<N>*kindle* for --ga, "
+                    help="cover image; defaults to the main Kindle cover in temp_covers/GA-NNN/ for --ga, "
                          "else the document's own full-page opening image if it has one")
     ap.add_argument("--series", default="")
     ap.add_argument("--series-index", default="")

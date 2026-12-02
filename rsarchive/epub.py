@@ -77,28 +77,40 @@ COVER_DIR = Path(__file__).resolve().parents[1] / "temp_covers"
 
 
 def find_cover(ga: str, directory=None) -> Optional[str]:
-    """The Kindle cover prepared for a GA, if one has been rendered.
+    """Find the main edition's ebook cover in GA-NNN/, then in a legacy flat folder.
 
-    Covers are authored outside the toolkit and dropped in ``temp_covers/`` with the GA
-    and the target in the name — ``rudolf-steiner-ga118-advent-of-christ-kindle-1600
-    x2560-high-contrast.jpg``. Only the Kindle renders are picked up: the A5 files
-    beside them are print artwork at the wrong aspect ratio. Newest wins when a cover
-    has been revised.
+    Nested editions, archives, compilations, artwork, and previews are not defaults.
+    Use an explicit --cover for another edition or a device-specific image.
     """
     d = Path(directory or COVER_DIR)
-    bare = (ga or "").strip().lstrip("0").lower()
-    if not bare or not d.is_dir():
+    ga = (ga or "").strip().lower()
+    if not re.fullmatch(r"\d+[a-z]*", ga) or not d.is_dir():
         return None
-    # The GA token must not run into another digit: a plain substring test matches
-    # "ga11" inside ga110/ga115/ga118 and would hand GA-11 another volume's artwork.
-    keys = {bare, bare.zfill(3)}
-    pattern = re.compile(r"ga(?:%s)(?!\d)" % "|".join(re.escape(k) for k in keys))
-    hits = [p for p in d.iterdir()
-            if p.suffix.lower() in (".jpg", ".jpeg", ".png")
-            and pattern.search(p.name.lower()) and "kindle" in p.name.lower()]
-    if not hits:
-        return None
-    return str(max(hits, key=lambda p: p.stat().st_mtime))
+    ga = _pad_ga(ga.lstrip("0"))
+    token = re.compile(r"(?<![a-z0-9])ga[-_ ]?(\d+[a-z]*)(?![a-z0-9])")
+    noncover = re.compile(r"(?:^|[-_ ])(?:a5|thumbnail|preview|check|artwork|original|sample)(?:$|[-_ ])")
+    volumes = sorted(p for p in d.iterdir() if p.is_dir()
+                     and p.name.lower() in {f"ga-{ga}", f"ga{ga}"})
+    for folder in [*volumes, d]:
+        hits = []
+        for path in folder.iterdir():
+            name = path.stem.lower()
+            if path.suffix.lower() not in (".jpg", ".jpeg", ".png") or not path.is_file():
+                continue
+            if [_pad_ga(key.lstrip("0")) for key in token.findall(name)] != [ga] or noncover.search(name):
+                continue
+            if "1600x2560" in name and any(kind in name for kind in ("kindle", "kdp", "epub")):
+                rank = 3
+            elif "kdp" in name or "epub" in name:
+                rank = 2
+            elif "kindle" in name and "scribe" not in name:
+                rank = 1
+            else:
+                continue
+            hits.append((rank, path.stat().st_mtime_ns, path.name, path))
+        if hits:
+            return str(max(hits)[-1])
+    return None
 
 
 def _pad_ga(ga: str) -> str:
