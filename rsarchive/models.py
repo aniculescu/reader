@@ -427,6 +427,8 @@ class Lecture:
     images: Images = field(default_factory=Images)
     cross_refs: List[CrossRef] = field(default_factory=list)
 
+    thematic_title: str = ""  # separate title in the source contents, when supplied
+
     # -------- convenience
 
     def sort_key(self) -> str:
@@ -472,6 +474,8 @@ class Lecture:
             "images": self.images.to_json(),
             "cross_refs": [c.to_json() for c in self.cross_refs],
         }
+        if self.thematic_title:
+            rec["thematic_title"] = self.thematic_title
         if include_body:
             rec["body"] = [b.to_json() for b in self.body]
         return rec
@@ -492,6 +496,7 @@ class Lecture:
             city=d.get("city", ""),
             translator=d.get("translator", ""),
             summary=d.get("summary", ""),
+            thematic_title=d.get("thematic_title", ""),
             positions=Positions.from_json(d.get("positions") or {}),
             body=[Block.from_json(b) for b in d.get("body", [])],
             footnotes=[Footnote.from_json(f) for f in d.get("footnotes", [])],
@@ -570,6 +575,7 @@ def lecture_json_schema() -> Dict[str, Any]:
             "city": {"type": "string"},
             "translator": {"type": "string"},
             "summary": {"type": "string"},
+            "thematic_title": {"type": "string"},
             "positions": {
                 "type": "object",
                 "required": ["mode"],

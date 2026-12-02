@@ -397,7 +397,7 @@ def add_contents(docx: str, out: Optional[str] = None, heading: str = "Contents"
             continue
         date = ""
         for j in range(i + 1, min(i + 4, len(paras))):
-            if style_of(paras[j].group(0)) != "Subtitle":
+            if style_of(paras[j].group(0)) not in ("Subtitle", "LectureDate"):
                 continue
             t = para_text(paras[j].group(0)).strip()
             if _DATE_SUBTITLE.match(t):
@@ -433,6 +433,10 @@ def add_contents(docx: str, out: Optional[str] = None, heading: str = "Contents"
             '</w:hyperlink><w:r><w:tab/></w:r><w:r><w:rPr><w:b/></w:rPr>'
             '<w:t xml:space="preserve"></w:t></w:r></w:p>'
             % (tab, name, _xml_text_escape(text)))
+        if i + 1 < len(paras) and style_of(paras[i + 1].group(0)) == "LectureTheme":
+            theme = para_text(paras[i + 1].group(0))
+            lines.append('<w:p><w:pPr><w:spacing w:before="0" w:after="100"/></w:pPr>'
+                         '<w:r><w:t>%s</w:t></w:r></w:p>' % _xml_text_escape(theme))
         # The bookmark spans the heading's runs: after its pPr, before its close.
         head = paras[i]
         ppr = re.search(r"</w:pPr>", head.group(0))
@@ -510,7 +514,7 @@ def add_chapter_ornaments(docx: str, image: Optional[str] = None,
         if para_text(p.group(0)).strip().lower() in skip:
             continue
         j = i
-        while j + 1 < len(paras) and style_of(paras[j + 1].group(0)) == "Subtitle":
+        while j + 1 < len(paras) and style_of(paras[j + 1].group(0)) in ("Subtitle", "LectureTheme", "LectureDate"):
             j += 1
         if j + 1 < len(paras) and "<w:drawing" in paras[j + 1].group(0):
             continue                                   # already ornamented

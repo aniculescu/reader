@@ -92,6 +92,7 @@ class TocEntry:
     course: str = ""              # e.g. "II. Psychosophy" when the volume has courses
     date_iso: str = ""
     ga: str = ""                  # source volume; empty in a single-volume apparatus
+    thematic_title: str = ""
 
 
 @dataclass
@@ -209,6 +210,8 @@ def parse_file(path) -> Apparatus:
                     # A deeper heading under an entry is the lecture's thematic title
                     # ("#### The Event of Christ's Manifestation …" in GA-118), which
                     # opens the summary rather than ending the entry.
+                    if not any(line.strip() for line in buf) and not entry.thematic_title:
+                        entry.thematic_title = strip_emphasis(head)
                     buf.append(head)
                     continue
             elif region == "notes":
@@ -504,6 +507,8 @@ def attach(lectures: List[models.Lecture], ap: Apparatus, *,
         if entry is None:
             log("  ! no contents entry for %s (%s)" % (lec.date_iso, lec.title[:40]))
             continue
+        if entry.thematic_title:
+            lec.thematic_title = entry.thematic_title
         if entry.summary:
             # Rendered under the heading and on the verbose contents page, both of which
             # take a plain string — so the Markdown emphasis is flattened here.

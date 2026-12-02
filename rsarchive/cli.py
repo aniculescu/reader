@@ -292,9 +292,10 @@ def _attach_apparatus(args, lectures: list) -> None:
     for miss in report.unrouted:
         print("      unrouted:   %s" % miss)
     for lec in lectures:
-        if lec.summary:
+        summary = lec.summary.removeprefix(lec.thematic_title).lstrip()
+        if summary:
             lec.body.insert(0, models.Block.paragraph(
-                [models.Run(kind=models.RUN_ITALIC, text=lec.summary)]))
+                [models.Run(kind=models.RUN_ITALIC, text=summary)]))
 
 
 def cmd_docx(args) -> int:

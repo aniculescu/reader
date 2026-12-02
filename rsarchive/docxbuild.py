@@ -130,8 +130,7 @@ def _cycle_clause_runs(num: int, count: int, ga: str, title: str,
         f'<w:r><w:t xml:space="preserve"> of {count} lectures in </w:t></w:r>',
     ]
     if ga:
-        seg.append(f'<w:r><w:t xml:space="preserve">GA-{xml_escape(ga)}:</w:t></w:r>'
-                   '<w:r><w:br/></w:r>')
+        seg.append(f'<w:r><w:t xml:space="preserve">GA-{xml_escape(ga)}: </w:t></w:r>')
     seg.append('<w:r><w:rPr><w:i/><w:iCs/></w:rPr>'
                f'<w:t xml:space="preserve">{xml_escape(title)}</w:t></w:r>')
     return "".join(seg)
@@ -209,11 +208,11 @@ def build_subtitle_line1(pos: Positions) -> str:
     return build_subtitle1_ga(p.num, p.count, p.ga, p.title)
 
 
-def build_subtitle_line2(date_display: str, city: str) -> str:
+def build_subtitle_line2(date_display: str, city: str, style: str = "Subtitle") -> str:
     """Subtitle line 2 ('<date> in <city>' in SubtleEmphasis). Mirrors build_subtitle2.
     If city is empty, just the date is shown."""
     text = f"{date_display} in {city}" if city else date_display
-    return ('<w:p><w:pPr><w:pStyle w:val="Subtitle"/>'
+    return (f'<w:p><w:pPr><w:pStyle w:val="{style}"/>'
             '<w:spacing w:before="0" w:beforeAutospacing="0"/>'
             '<w:rPr><w:rStyle w:val="SubtleEmphasis"/></w:rPr></w:pPr>'
             '<w:r><w:rPr><w:rStyle w:val="SubtleEmphasis"/></w:rPr>'
@@ -350,7 +349,7 @@ def _tafel_refs(lecture: Lecture) -> str:
 
 
 def build_lecture_block(lecture: Lecture, docpr_id: int, pic_id: int,
-                        start_fid: int) -> Tuple[str, List[Tuple[int, List[Run]]]]:
+                        start_fid: int, template_styles=()) -> Tuple[str, List[Tuple[int, List[Run]]]]:
     """Render one full lecture block as a document.xml fragment.
 
     Emits: page break -> Heading1(title) -> subtitle line 1 (from lecture.positions) ->
@@ -381,10 +380,15 @@ def build_lecture_block(lecture: Lecture, docpr_id: int, pic_id: int,
 
     pos = lecture.positions
     xs = [build_pagebreak(), build_heading(lecture.title)]
+    if lecture.thematic_title and lecture.thematic_title != lecture.title:
+        theme_style = "LectureTheme" if "LectureTheme" in template_styles else "Subtitle"
+        xs.append(f'<w:p><w:pPr><w:pStyle w:val="{theme_style}"/></w:pPr>'
+                  f'<w:r><w:t>{xml_escape(lecture.thematic_title)}</w:t></w:r></w:p>')
     if pos is not None and (pos.primary is not None or pos.clauses):
         xs.append(build_subtitle_line1(pos))
     if lecture.date_display or lecture.city:
-        xs.append(build_subtitle_line2(lecture.date_display, lecture.city))
+        style = "LectureDate" if "LectureDate" in template_styles else "Subtitle"
+        xs.append(build_subtitle_line2(lecture.date_display, lecture.city, style))
     xs.append(build_ornament(docpr_id, pic_id))
     if lecture.images.tafeln:
         xs.append(build_tafel_note(len(lecture.images.tafeln), _tafel_refs(lecture)))
@@ -515,6 +519,8 @@ def add_lectures(template_docx: str, out_docx: str, lectures: List[Lecture],
     with zipfile.ZipFile(template_docx, "r") as z:
         doc = z.read("word/document.xml").decode("utf-8")
         fn_xml = z.read("word/footnotes.xml").decode("utf-8")
+        styles = ET.fromstring(z.read("word/styles.xml"))
+        template_styles = {s.get(f"{{{W}}}styleId") for s in styles.findall(f"{{{W}}}style")}
 
     next_docpr = max(ORNAMENT_DOCPR_ID, max_drawing_id(doc) + 1)
     next_fid = _max_footnote_id(fn_xml) + 1
@@ -530,7 +536,7 @@ def add_lectures(template_docx: str, out_docx: str, lectures: List[Lecture],
             continue
         docpr_id = next_docpr
         pic_id = docpr_id + 1
-        block, defs = build_lecture_block(lec, docpr_id, pic_id, next_fid)
+        block, defs = build_lecture_block(lec, docpr_id, pic_id, next_fid, template_styles)
         blocks.append(block)
         emitted_titles.add(esc_title)
         all_defs.extend(defs)

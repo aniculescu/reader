@@ -33,7 +33,7 @@ So:
 **Check completeness against the source, word for word.** Block or paragraph counts hide losses. The GA 90a build (2026-11) passed every package check, yet 619 words across 33 lectures were missing until its text was compared with the 81 source pages.
 
 **The normal template.** `templates/print-template.docx` is the versioned source of the print layout. Edit it in Word straight from the repo. Then regenerate `templates/print-template.styles.md` (`rsarchive/templatesummary.py`) and run `rsarchive/tests/test_template.py`, which fails on a stale summary, a package defect, local paths or an attached template. Commit both files together. Never re-attach a Word user template, because Word records a local path when you do. The layout `rsarchive/docxbuild.py` produces:
-- Lecture openings: Heading1, a Subtitle position line ("The Nth of K lectures in GA-n: *Title*."), a Subtitle date line in SubtleEmphasis ("September 28, 1903 in Berlin"), then the lemniscate ornament.
+- New GA lecture documents use this template by default. Lecture openings follow the centered GA 183 and GA 105 layout: 24 pt Heading1, optional LectureTheme from the source contents, a 10 pt Subtitle position line ("The Nth of K lectures in GA-n: *Title*."), a 12 pt LectureDate line in SubtleEmphasis ("September 28, 1903 in Berlin"), then the lemniscate ornament.
 - Contents: one bold entry per lecture with its date (`--toc`), linked to a bookmark on the lecture's heading, with a dot leader to the page number at the right margin.
 - Page numbers come from Word's own render: `--toc-pages` at build time, or `contents-pages FILE` afterwards. It re-renders until the numbers stop changing.
 - Tables: `TableGrid` tables, full text width, header row bold and repeated.
