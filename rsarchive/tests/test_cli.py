@@ -43,7 +43,7 @@ def subcommands():
 
 class ParserTest(unittest.TestCase):
     def test_every_subcommand_is_registered(self):
-        self.assertEqual(subcommands(), ["docx", "json", "images", "illustrate", "tafel-notes",
+        self.assertEqual(subcommands(), ["docx", "json", "images", "tafel-pdf", "illustrate", "tafel-notes",
                                          "ornament", "remove", "docx-check", "word-pdf",
                                          "contents-pages", "catalog"])
 

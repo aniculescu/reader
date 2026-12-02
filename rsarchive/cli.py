@@ -17,6 +17,7 @@ Subcommands
   docx          build/append a styled .docx from lectures (GA numbers and/or URLs)
   json          emit/append lectures.json metadata (merge by url)
   images        discover + download tafeln/sketches for a GA (or GA range)
+  tafel-pdf     print PDF of the blackboard drawings (Tafeln) of one or more GAs
   illustrate    embed an inline sketch PNG into an existing .docx
   tafel-notes   insert ⟦TEMP-TAFEL⟧ blackboard-photo notes into an existing .docx
   ornament      insert the lemniscate separator under each chapter heading of a .docx
@@ -447,6 +448,18 @@ def cmd_images(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------- tafel-pdf cmd
+
+def cmd_tafel_pdf(args) -> int:
+    from rsarchive import tafelpdf
+
+    pages = tafelpdf.run(args.ga, out=args.out, tafel_dir=args.tafel_dir or tafelpdf.TAFEL_DIR,
+                         db_path=args.db, preferred_format=args.format, print_width=args.print_width,
+                         dpi=args.dpi, enhance=not args.no_enhance, ocr=args.ocr or args.translate,
+                         translate=args.translate)
+    return 0 if pages else 1
+
+
 # --------------------------------------------------------------------- illustrate cmd
 
 def cmd_illustrate(args) -> int:
@@ -598,6 +611,21 @@ def build_parser() -> argparse.ArgumentParser:
                     help="discover only; do not download")
     im.add_argument("--overwrite", action="store_true")
     im.set_defaults(func=cmd_images)
+
+    # tafel-pdf
+    tp = sub.add_parser("tafel-pdf", help="print PDF of the blackboard drawings (Tafeln) of GAs")
+    tp.add_argument("--ga", action="append", required=True, help="GA volume (repeatable)")
+    tp.add_argument("--out", help="output PDF (default rsarchive_tafeln/tafeln_GA<n>.pdf)")
+    tp.add_argument("--tafel-dir", help="image folder (default rsarchive_tafeln/)")
+    tp.add_argument("--db", help="catalog database (default: the canonical catalog.db)")
+    tp.add_argument("--format", choices=["webp", "jpeg", "jpg", "png"], help="preferred image format")
+    tp.add_argument("--dpi", type=int, default=300, help="print resolution (default 300)")
+    tp.add_argument("--print-width", type=float, default=8.0, help="image width in inches (default 8)")
+    tp.add_argument("--no-enhance", action="store_true", help="skip contrast/colour enhancement")
+    tp.add_argument("--ocr", action="store_true", help="add the board's German text (local Tesseract)")
+    tp.add_argument("--translate", action="store_true",
+                    help="also add an English column via Google Translate (sends the text to Google)")
+    tp.set_defaults(func=cmd_tafel_pdf)
 
     # illustrate
     il = sub.add_parser("illustrate", help="embed an inline sketch PNG")
