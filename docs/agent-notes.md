@@ -67,6 +67,7 @@ The owner works in Word alongside these sessions. A script once took `active doc
 - On a lecture page, everything inside `div.contentBegins` is the lecture's own content. The parser keeps all of it there: short numbered paragraphs, tables, `<figcaption>` legends, `<h4>` labels such as "From the Q&A section", and paragraphs whose opening `<p>` the source lost. The chrome filters (the 40-character rule, the boilerplate pattern) apply only outside it.
 - The source has defects of its own, e.g. a paragraph replaced by "[Error: DeepL copy failed]". Report them; don't paper over them.
 - Image names: `{ga}-{NN}` is an inline sketch, which is embedded. `{ga}-T{NN}` is a blackboard drawing (Tafel), which is downloaded, not embedded.
+- One GA can use the same sketch name for two drawings: GA 183's `/GA183/images/183-01.webp` and `/GA183/English/SOL/images/183-01.webp` differ. A relative `src` resolves beside the lecture page, and edition-level sketches are cached in `rsarchive_tafeln/GA{n}/<edition path>/`.
 - Essays live under `/Articles/GA{n}/`, not `/Lectures/`. `docx --url` looks an essay up in that contents page, whose table gives No., Title, Date and Journal (rows without `<tr>`). An essay page has no `div.contentBegins`: its text is in `div.English` under an `<h3>`, with the German in `div.German`. An essay gets no "Nth of K lectures" line, and its date line names the journal ("January 14, 1893 in Die Zukunft 2, 16").
 - Fetch politely (the toolkit's `fetch.polite`). Cache pages you will read more than once.
 

@@ -79,6 +79,20 @@ class BodySketchesTest(unittest.TestCase):
             ("90-05.webp", "", "[ 16 ] Here is how the process works:"),
         ])
 
+    def test_a_relative_src_resolves_against_the_lecture_page(self):
+        # GA-183's Ninth Lecture links "images/183-01.webp", which lives beside the page,
+        # not at the site root; an absolute src is unaffected by the page it is on.
+        page = "https://rsarchive.org/Lectures/GA183/English/SOL/19180902p01.html"
+        lecture = types.SimpleNamespace(url=page, body=[
+            Block.image("images/183-01.webp"),
+            Block.image("/Lectures/GA183/images/183-02.webp"),
+            Block.paragraph([Run.text_run("[ 10 ] For example.")]),
+        ])
+        self.assertEqual([s.url for s in images.body_sketches(lecture)], [
+            "https://rsarchive.org/Lectures/GA183/English/SOL/images/183-01.webp",
+            "https://rsarchive.org/Lectures/GA183/images/183-02.webp",
+        ])
+
 
 class EmbedAfterTest(unittest.TestCase):
     def setUp(self):

@@ -154,6 +154,22 @@ def _download_one(url: str, dest: str, overwrite: bool, timeout: int,
     return dest
 
 
+def _edition_subdir(url: str) -> str:
+    """The folder a sketch lives in below its GA folder, minus ``images`` ("" for the
+    GA's own ``images/``).
+
+    One GA can hold two different drawings under one name: GA-183's Second Lecture links
+    ``/Lectures/GA183/images/183-01.webp`` while its Ninth links
+    ``/Lectures/GA183/English/SOL/images/183-01.webp``. Keyed by bare name, the first
+    download stood in for the second.
+    """
+    m = re.search(r"/GA\d+[a-z]?/(.*)/[^/]+$", urlparse(url).path, re.I)
+    if not m:
+        return ""
+    parts = [p for p in m.group(1).split("/") if p and p.lower() != "images"]
+    return os.path.join(*parts) if parts else ""
+
+
 def download_images(ga: str, out_dir: str, images: Images,
                     overwrite: bool = False, timeout: int = 10,
                     log=lambda m: None) -> Images:
@@ -161,9 +177,11 @@ def download_images(ga: str, out_dir: str, images: Images,
 
     Sets ``local_path`` on every image that downloads successfully; skips an existing
     file unless ``overwrite``. Mirrors get-lecture-images.download_image (same GA{ga}
-    directory layout). A file rsarchive no longer serves is retried on the Steiner e.Lib
-    mirror (see :func:`mirror_url`). Returns the same
-    :class:`~rsarchive.models.Images` (mutated).
+    directory layout). A sketch outside the GA's own ``images/`` folder goes into a
+    subfolder named after its edition path (see :func:`_edition_subdir`); tafeln stay
+    flat, where ``tafel-pdf`` and the catalog look for them. A file rsarchive no longer
+    serves is retried on the Steiner e.Lib mirror (see :func:`mirror_url`). Returns the
+    same :class:`~rsarchive.models.Images` (mutated).
     """
     ga_dir = os.path.join(out_dir, f"GA{ga}")
     os.makedirs(ga_dir, exist_ok=True)
@@ -171,7 +189,11 @@ def download_images(ga: str, out_dir: str, images: Images,
         filename = img.filename or os.path.basename(urlparse(img.url).path)
         if not filename:
             continue
-        dest = os.path.join(ga_dir, filename)
+        folder = ga_dir
+        if img.kind == IMAGE_SKETCH and _edition_subdir(img.url):
+            folder = os.path.join(ga_dir, _edition_subdir(img.url))
+            os.makedirs(folder, exist_ok=True)
+        dest = os.path.join(folder, filename)
         got = _download_one(img.url, dest, overwrite, timeout, log=log)
         if got:
             img.local_path = got
@@ -207,6 +229,9 @@ def body_sketches(lecture):
     from urllib.parse import urljoin, urlparse
     from rsarchive.models import (BLOCK_IMAGE, BLOCK_PARAGRAPH, IMAGE_SKETCH, Image)
     body = lecture.body
+    # A relative src ("images/183-01.webp", GA-183's Ninth Lecture) is relative to the
+    # lecture page, not to the site root.
+    base = getattr(lecture, "url", "") or "https://rsarchive.org/"
 
     def text(block) -> str:
         return "".join(r.text for r in block.runs).strip()[:40]
@@ -222,7 +247,7 @@ def body_sketches(lecture):
             (text(body[j]) for j in range(i - 1, -1, -1)
              if body[j].type == BLOCK_PARAGRAPH and body[j].runs), "")
         out.append(Image(kind=IMAGE_SKETCH, num=num,
-                         url=urljoin("https://rsarchive.org", b.src),
+                         url=urljoin(base, b.src),
                          filename=os.path.basename(urlparse(b.src).path),
                          before_prefix=before, after_prefix=after))
     return out
