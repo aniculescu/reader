@@ -315,6 +315,55 @@ class TestArticleContainer(ParseTestBase):
         self.assertNotIn("Sidebar.", text)
 
 
+class TestUnclosedParagraphs(ParseTestBase):
+    """GA 212's SOL pages leave some paragraphs unclosed, or close them with a mangled
+    "p>", and type one marker as "[ 42]". Each paragraph must stay its own block."""
+
+    fixtures = {
+        "page": (
+            '<html><body><p>Unclosed chrome above the article, long enough to be kept.'
+            '<p>More chrome that is long enough to pass the forty character rule.</p>'
+            '<div class="contentBegins"><h3>First Lecture</h3>'
+            '<p><span class="paragraphMarker">[ 12 ] </span>The dullness of the will!\n\n'
+            '<p><span class="paragraphMarker">[ 13 ] </span>Thus our soul life.</p>\n'
+            '<p><span class="paragraphMarker">[ 33 ] </span>Described very precisely.p>\n\n'
+            '<p><span class="paragraphMarker">[ 34 ] </span>Let us suppose.</p>\n'
+            '<p><span class="paragraphMarker">[ 42] </span>This is something.</p>\n'
+            '<p>Two dogs, 2 > 1, and a pup.</p>'
+            '<p><span class="paragraphMarker">[ 50 ] </span>Runs into a div'
+            '</div><div class="other"><p>Next.</p></div>'
+            "</body></html>"
+        ),
+    }
+
+    def texts(self):
+        blocks, _fn = self.extract("page")
+        return [para_text(b) for b in blocks if b.type == BLOCK_PARAGRAPH]
+
+    def test_an_unclosed_paragraph_ends_at_the_next_one(self):
+        texts = self.texts()
+        self.assertIn("[ 12 ] The dullness of the will!", texts)
+        self.assertIn("[ 13 ] Thus our soul life.", texts)
+
+    def test_a_mangled_closer_is_dropped(self):
+        texts = self.texts()
+        self.assertIn("[ 33 ] Described very precisely.", texts)
+        self.assertIn("[ 34 ] Let us suppose.", texts)
+
+    def test_a_marker_missing_a_space_is_normalized(self):
+        self.assertIn("[ 42 ] This is something.", self.texts())
+
+    def test_closed_paragraphs_and_text_with_gt_are_untouched(self):
+        self.assertIn("Two dogs, 2 > 1, and a pup.", self.texts())
+
+    def test_outside_the_container_and_across_block_tags_nothing_changes(self):
+        texts = self.texts()
+        self.assertTrue(any(t.startswith("Unclosed chrome above the article") and "More chrome" in t
+                            for t in texts), texts)
+        self.assertTrue(any(t.startswith("[ 50 ] Runs into a div") and "Next." in t
+                            for t in texts), texts)
+
+
 # ---------------------------------------------------------------- one footnote
 
 class TestFootnoteExtraction(ParseTestBase):

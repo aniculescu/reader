@@ -135,6 +135,19 @@ _ORPHAN_P = re.compile(
     re.I | re.S,
 )
 
+# A <p> the source never closed runs into the next one (GA 212, 29 Apr 1922:
+# "<p>[ 12 ] … will!\n\n<p>[ 13 ] …</p>"), sometimes behind a mangled closer
+# ("… precisely.p>\n\n<p>[ 34 ]"). HTML ends a paragraph at the next <p>, so close it
+# there and drop the mangled closer. Content that reaches a block tag first is left as is.
+_UNCLOSED_P = re.compile(
+    r"(<p\b[^>]*>(?:(?!</p>|<p\b|</?(?:div|blockquote|table|h\d|ul|ol|li)\b).)*?)"
+    r"(?:(?<![<\w])/?p>)?(\s*)(?=<p\b)",
+    re.I | re.S,
+)
+
+# A paragraph marker typed without one of its spaces ("[ 42] ", GA 212, 7 May 1922).
+_MARKER = re.compile(r'(<span class="paragraphMarker">)\s*\[\s*(\d+)\s*\]\s*(</span>)')
+
 # Article content that is not a <p>, kept when the body is bounded by _CONTENT_OPEN:
 # section labels (<h4> "From the Q&A section", "Afterword"), diagram legends
 # (<figcaption>) and tables.
@@ -476,14 +489,19 @@ def extract_body(page_html: str) -> Tuple[List[Block], List[Footnote]]:
     heuristic). Apply the footer/sidebar cutoff; where no ``div.contentBegins`` bounds
     the article, also apply the boilerplate filter and drop paragraphs shorter than 40
     characters (inside it, keep ``<h4>`` labels, ``<figcaption>`` legends and tables
-    too). Restore ``<p>`` openers the source lost, treat a multi-line ``<blockquote>`` as a verse
+    too). Restore ``<p>`` openers the source lost, close (inside the container) the
+    paragraphs it never closed, treat a multi-line ``<blockquote>`` as a verse
     block (and a single-line one as ordinary body), and allocate LOCAL footnote ids in
     body order. Returns ``(blocks, footnotes)``.
 
     Raises ``ValueError`` if nothing could be extracted.
     """
     page = re.sub(r"<!--.*?-->", "", page_html, flags=re.S)  # drop commented-out German
+    content = _CONTENT_OPEN.search(page)
+    if content:                                              # close unclosed paragraphs
+        page = page[:content.end()] + _UNCLOSED_P.sub(r"\1</p>\2", page[content.end():])
     page = _ORPHAN_P.sub(r"\1<p>", page)                     # restore lost <p> openers
+    page = _MARKER.sub(r"\1[ \2 ] \3", page)
 
     footnotes: List[Footnote] = []
 
