@@ -1,7 +1,7 @@
 # rsarchive
 
 A reusable, stdlib-friendly Python toolkit (3.9+) for turning [rsarchive.org](https://rsarchive.org)
-lectures into (1) a styled `.docx` built from a supplied template, and (2) a `lectures.json`
+lectures into (1) a styled `.docx` built from the Reader print template by default, and (2) a `lectures.json`
 metadata file a future JavaScript viz will read to show interconnections between lectures.
 
 It supersedes the old TypeScript scraper (removed from the repo) and ports the hard-won
@@ -71,11 +71,10 @@ at least one is required and they may be mixed.
 
 ### Generate a `.docx`
 
-Append one GA's lectures to a template, framed as a GA volume:
+Build a new GA volume with the Reader print template. Supply `--template FILE` to use a different template or append to a copy of an existing edition.
 
 ```sh
 python -m rsarchive.cli docx \
-    --template ~/personal/reader/templates/print-template.docx \
     --out /tmp/out.docx \
     --ga 228 \
     --cycle-num 1 --cycle-count 9 --cycle-ga 228 --cycle-title "The Anthroposophical Movement"

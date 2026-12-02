@@ -555,7 +555,11 @@ def build_parser() -> argparse.ArgumentParser:
     # docx
     d = sub.add_parser("docx", help="build/append a styled .docx from lectures")
     _add_input_flags(d)
-    d.add_argument("--template", required=True, help="styled template .docx")
+    template = Path(__file__).resolve().parents[1] / "templates" / "print-template.docx"
+    if not template.is_file():  # installed wheel
+        template = Path(__file__).with_name("print-template.docx")
+    d.add_argument("--template", default=str(template),
+                   help="styled Word template (default: Reader print template)")
     d.add_argument("--out", required=True, help="output .docx")
     d.add_argument("--json", help="also upsert JSON records into this lectures.json")
     d.add_argument("--no-body", action="store_true",

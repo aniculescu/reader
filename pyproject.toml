@@ -38,6 +38,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["rsarchive", "ocrbook"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"templates/print-template.docx" = "rsarchive/print-template.docx"
+
 [tool.pytest.ini_options]
 testpaths = ["rsarchive/tests", "ocrbook/tests"]
 
