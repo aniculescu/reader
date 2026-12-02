@@ -399,6 +399,70 @@ def resolve_ga(ga: str, timeout: int = 10) -> list[IndexEntry]:
     return parse_ga_index(ga, html, base_url)
 
 
+def is_article(url: str) -> bool:
+    """Whether ``url`` is an essay under ``/Articles/`` rather than a lecture."""
+    return "/articles/" in urlparse(url or "").path.lower()
+
+
+def parse_articles_index(ga: str, html: str, base_url: str) -> list[IndexEntry]:
+    """Parse an ``https://rsarchive.org/Articles/GA{ga}/`` contents page.
+
+    Its ``table.gaTable`` has four cells per essay (No., Title, Date, Journal) and leaves
+    the rows without ``<tr>``, so a row starts at each "44."-style number cell. The No.
+    is the essay's ``position`` and the number of rows its ``count``. The journal goes
+    into ``city``, where the essay appeared, so the date line reads "January 14, 1893
+    in Die Zukunft 2, 16".
+    """
+    from bs4 import BeautifulSoup  # deferred
+
+    ga = _normalize_ga(ga)
+    soup = BeautifulSoup(html, "html.parser")
+    cycle_title = f"(GA-{ga})"
+    h2 = soup.find("h2")
+    if h2 and h2.get_text(strip=True):
+        cycle_title = format_book_title(
+            re.sub(r"\s+", " ", h2.get_text(" ", strip=True)).strip(), ga)
+
+    table = soup.find("table", class_="gaTable")
+    rows: list[list] = []
+    for td in (table.find_all("td") if table else []):
+        if re.fullmatch(r"\d+[a-z]?\.", td.get_text(strip=True)):
+            rows.append([td])
+        elif rows:
+            rows[-1].append(td)
+
+    entries: list[IndexEntry] = []
+    for cells in rows:
+        link = cells[1].find("a", href=True) if len(cells) > 1 else None
+        if not link:
+            continue
+        date = cells[2].get_text(strip=True) if len(cells) > 2 else ""
+        journal = (re.sub(r"\s+", " ", cells[3].get_text(" ", strip=True))
+                   if len(cells) > 3 else "")
+        entries.append(IndexEntry(
+            ga=ga,
+            url=urljoin(base_url, link["href"]),
+            title=re.sub(r"\s+", " ", link.get_text(" ", strip=True)),
+            book_title=cycle_title,
+            book_url=base_url,
+            cycle_title=cycle_title,
+            cycle_url=base_url,
+            date_iso=date if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) else "",
+            city=journal,
+            position=int(re.match(r"\d+", cells[0].get_text(strip=True)).group()),
+            count=len(rows),
+        ))
+    return entries
+
+
+def resolve_articles(ga: str, timeout: int = 10) -> list[IndexEntry]:
+    """Fetch and parse the GA's ``/Articles/`` contents page (see
+    :func:`parse_articles_index`)."""
+    ga = _normalize_ga(ga)
+    base_url = f"https://rsarchive.org/Articles/GA{ga}/"
+    return parse_articles_index(ga, fetch_html(base_url, timeout=timeout), base_url)
+
+
 def _match_entry(entries: list[IndexEntry], url: str) -> IndexEntry | None:
     """Find the index row whose URL matches ``url`` (exact, then path/basename)."""
     for e in entries:
@@ -424,9 +488,13 @@ def _entry_from_page(ga: str, url: str, timeout: int) -> IndexEntry:
     html = fetch_html(url, timeout=timeout)
     soup = BeautifulSoup(html, "html.parser")
 
+    # Every rsarchive page opens with the site's own <h1>, "The Rudolf Steiner Archive";
+    # the page's title is the first heading inside its content.
+    scope = (soup.find("div", class_="contentBegins") or soup.find("div", class_="English")
+             or soup)
     title = ""
     for tag in ("h1", "h2", "h3"):
-        el = soup.find(tag)
+        el = scope.find(tag)
         if el and el.get_text(strip=True):
             title = el.get_text(strip=True)
             break
@@ -455,8 +523,9 @@ def resolve_url(url: str, timeout: int = 10) -> IndexEntry:
     """
     ga = ga_from_url(url)
     if ga:
+        resolver = resolve_articles if is_article(url) else resolve_ga
         try:
-            match = _match_entry(resolve_ga(ga, timeout=timeout), url)
+            match = _match_entry(resolver(ga, timeout=timeout), url)
         except LookupError:
             match = None
         if match is not None:

@@ -76,8 +76,11 @@ def _parse_clause(spec: str):
 
 def _build_positions(args, entry):
     # A book chapter belongs to no lecture cycle: it has no date and no "Nth of K
-    # lectures" standing, so it carries no position framing at all.
-    if getattr(args, "book", None) and not (args.clause or args.collection_title):
+    # lectures" standing, so it carries no position framing at all. Nor does an essay
+    # (an /Articles/ page): "The 44th of 139 lectures" would misdescribe it.
+    from rsarchive.fetch import is_article
+    if ((getattr(args, "book", None) or is_article(getattr(entry, "url", "")))
+            and not (args.clause or args.collection_title)):
         from rsarchive.models import Positions
         return Positions()
 
