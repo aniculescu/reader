@@ -13,6 +13,17 @@ These instructions apply to every task in this project.
 - Read `docs/agent-notes.md` before building or changing editions, the toolkit, or Word documents. It covers the public-repo rules, .docx generation and verification, Word automation, and rsarchive.org quirks.
 - Record conventions that anyone could reuse there, and private context (identities, local paths, project state) in the private overlay's memory.
 
+## Diagram captions
+
+Whenever a diagram contains German text, include an English caption directly beneath it that translates its labels and any other German wording. Include the caption each time the diagram appears.
+
+## Portable capabilities
+
+- Repository-scoped capabilities live in `.agents/skills/`; see `docs/capabilities.md` for the map from user requests to skills and existing Reader commands.
+- Skills coordinate the existing `rsarchive` and `ocrbook` packages. Do not duplicate package logic inside a skill or replace a tested command with an ad hoc script.
+- Keep reusable instructions, schemas, and generic code in the public repository. Keep copyrighted texts, translation decisions, cover artwork, dictionary contents, and volume-specific edit data in the private overlay or another ignored working path.
+- Run project commands through `uv run` and use the existing verification commands described in `docs/agent-notes.md`.
+
 ## Maintain the translation dictionary
 
 - Consult the project's anthroposophical German dictionary whenever relevant to translation, terminology review, or corrections.
