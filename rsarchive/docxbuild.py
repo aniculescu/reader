@@ -444,6 +444,38 @@ def _validate_fragment(fragment: str) -> None:
         raise ValueError(f"Generated document XML not well-formed: {e}") from e
 
 
+_PARA_RE = re.compile(r"<w:p\b[^>]*/>|<w:p\b.*?</w:p>", re.S)
+
+
+_KEEP_RE = re.compile(r"<w:t[^>]*>[^<]*\S|<w:drawing|<w:pict|<w:object|<w:sectPr"
+                      r"|<w:bookmark|<w:fldChar|<w:instrText")
+
+
+def drop_leading_break(doc: str) -> str:
+    """Remove the blank paragraphs and page break that open the body, if that is all
+    that comes before the first content.
+
+    Every lecture block opens with a page break, and the template keeps one empty
+    paragraph. As the first content of a book built without a contents page or cover,
+    the two push chapter one to page 2 and leave page 1 blank (GA-105, 2026-11). Removed,
+    chapter one is the first paragraph; a contents page or cover added later brings its
+    own break. Anything that is not a plain blank (text, a drawing, a table, a bookmark,
+    a field, a section break) leaves the document as it is.
+    """
+    body = re.search(r"<w:body[^>]*>", doc)
+    if not body:
+        return doc
+    for m in _PARA_RE.finditer(doc, body.end()):
+        p = m.group(0)
+        if _PARA_RE.sub("", doc[body.end():m.start()]).strip() or _KEEP_RE.search(p):
+            return doc                           # something real comes first
+        if 'w:type="page"' in p:
+            if p.count("<w:br") != 1:
+                return doc                       # the paragraph holds more than the break
+            return doc[:body.end()] + doc[m.end():]
+    return doc
+
+
 def _insert(doc: str, fragment: str, place: str,
             before_title: Optional[str]) -> str:
     """Insert `fragment` into document.xml per the placement rule and return the new doc.
@@ -549,6 +581,8 @@ def add_lectures(template_docx: str, out_docx: str, lectures: List[Lecture],
         combined = "".join(blocks)
         _validate_fragment(combined)
         new_doc = _insert(doc, combined, place, before_title)
+        if 'w:val="Heading1"' not in doc:        # a fresh book, not an existing one
+            new_doc = drop_leading_break(new_doc)
         replacements["word/document.xml"] = new_doc
 
         if all_defs:

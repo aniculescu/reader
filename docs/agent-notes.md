@@ -36,6 +36,7 @@ So:
 - New GA lecture documents use this template by default. Lecture openings follow the centered GA 183 and GA 105 layout: 24 pt Heading1, optional LectureTheme from the source contents, a 10 pt Subtitle position line ("The Nth of K lectures in GA-n: *Title*."), a 12 pt LectureDate line in SubtleEmphasis ("September 28, 1903 in Berlin"), then the lemniscate ornament.
 - Contents: one bold entry per lecture with its date (`--toc`), linked to a bookmark on the lecture's heading, with a dot leader to the page number at the right margin.
 - Page numbers come from Word's own render: `--toc-pages` at build time, or `contents-pages FILE` afterwards. It re-renders until the numbers stop changing.
+- Without `--toc` or `--cover`, chapter one is the first paragraph, on page 1: the builder drops the template's blank paragraph and the first page break (`drop_leading_break`). A contents page or cover added later brings its own break.
 - Tables: `TableGrid` tables, full text width, header row bold and repeated.
 - Template merges can overwrite the ornament (`media/image1.png`) with a book's own image1. Check it.
 

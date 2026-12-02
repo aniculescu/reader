@@ -7,6 +7,7 @@ fail here, under the builder's name, instead of surfacing as a Word error.
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 import unittest
 import zipfile
@@ -101,6 +102,42 @@ class RepackageTest(unittest.TestCase):
         with self.assertRaises(docxpackage.DocxPackageError):
             docxbuild.repackage(self.src, out, {"word/document.xml": bad})
         self.assertFalse(os.path.exists(out))
+
+
+class LeadingBreakTest(unittest.TestCase):
+    """A book built without a contents page or cover must not open on a blank page."""
+
+    BLANK = '<w:p w14:paraId="0B61D76E"><w:pPr><w:jc w:val="left"/></w:pPr></w:p>'
+    CHAPTER = docxbuild.build_pagebreak() + docxbuild.build_heading("First Lecture")
+
+    def body(self, doc):
+        return doc[doc.index("<w:body>") + len("<w:body>"):doc.index("<w:sectPr")]
+
+    def test_the_template_blank_and_the_break_go(self):
+        doc = docxbuild.drop_leading_break(DOC_HEAD + self.BLANK + self.CHAPTER + DOC_TAIL)
+        self.assertEqual(self.body(doc), docxbuild.build_heading("First Lecture"))
+
+    def test_a_break_after_real_content_stays(self):
+        for before in ('<w:p><w:r><w:t>Cover text</w:t></w:r></w:p>',
+                       '<w:p><w:bookmarkStart w:id="0" w:name="_GoBack"/></w:p>',
+                       '<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>'):
+            doc = DOC_HEAD + before + self.CHAPTER + DOC_TAIL
+            self.assertEqual(docxbuild.drop_leading_break(doc), doc, before)
+
+    def test_a_contents_page_added_later_still_breaks_before_chapter_one(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "book.docx")
+        doc = docxbuild.drop_leading_break(
+            DOC_HEAD + self.BLANK + self.CHAPTER
+            + '<w:p><w:r><w:t>[ 1 ] Text.</w:t></w:r></w:p>' + DOC_TAIL)
+        docxpackage.write(path, dict(PACKAGE, **{"word/document.xml": doc.encode()}))
+        self.assertEqual(illustrations.add_contents(path), 1)
+        with zipfile.ZipFile(path) as z:
+            body = z.read("word/document.xml").decode()
+        paras = re.findall(r"<w:p\b.*?</w:p>", body, re.S)
+        first = next(i for i, p in enumerate(paras) if "First Lecture" in p and "Heading1" in p)
+        self.assertIn('w:type="page"', paras[first - 1])
+        self.assertIn("Contents", paras[0])
 
 
 if __name__ == "__main__":
