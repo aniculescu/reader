@@ -49,6 +49,7 @@ try:  # normal package import
         IMAGE_TAFEL,
         Lecture,
         Positions,
+        RUN_ITALIC,
         Run,
     )
 except ImportError:  # allow running/tests from inside the package dir
@@ -59,6 +60,7 @@ except ImportError:  # allow running/tests from inside the package dir
         IMAGE_TAFEL,
         Lecture,
         Positions,
+        RUN_ITALIC,
         Run,
     )
 
@@ -161,10 +163,40 @@ _MONTHS = (
 
 # ------------------------------------------------------------------------------- runs
 
+# Paired single stars used as emphasis in otherwise ordinary archive HTML.
+# Leave escaped stars, strong emphasis, footnote stars and arithmetic alone.
+_STAR_EMPHASIS = re.compile(r"(?<![\w*\\])\*(?![\s*])([^*]+?)(?<![\s\\])\*(?![\w*])")
+
+
+def _star_italics(runs: List[Run]) -> List[Run]:
+    text = "".join(run.text for run in runs)
+    spans = list(_STAR_EMPHASIS.finditer(text))
+    if not spans:
+        return runs
+
+    markers = {i for m in spans for i in (m.start(), m.end() - 1)}
+    result = []
+    offset = 0
+    emphasis = False
+    for run in runs:
+        start = 0
+        for i, char in enumerate(run.text):
+            if char != "*" or offset + i not in markers:
+                continue
+            if start < i:
+                result.append(Run(kind=RUN_ITALIC if emphasis else run.kind, text=run.text[start:i]))
+            emphasis = not emphasis
+            start = i + 1
+        if start < len(run.text):
+            result.append(Run(kind=RUN_ITALIC if emphasis else run.kind, text=run.text[start:]))
+        offset += len(run.text)
+    return result
+
+
 def italic_runs(fragment: str) -> List[Run]:
     """Split an HTML fragment into text/italic :class:`Run` objects.
 
-    ``<i>``/``<em>`` spans become ``RUN_ITALIC`` runs; everything else becomes
+    ``<i>``/``<em>`` spans become ``RUN_ITALIC`` runs; paired single asterisks also mark emphasis. Other text becomes
     ``RUN_TEXT`` runs. Residual tags are stripped, entities are unescaped, and
     whitespace is collapsed to single spaces. Empty runs are dropped. Port of
     ``add_lecture.italic_runs`` (returning model objects instead of tuples).
@@ -187,7 +219,7 @@ def italic_runs(fragment: str) -> List[Run]:
         v = re.sub(r"\s+", " ", html.unescape(v))  # unescape + collapse whitespace
         if v:
             out.append(Run.italic(v) if kind == "ital" else Run.text_run(v))
-    return out
+    return _star_italics(out)
 
 
 class _FootnoteMarker:

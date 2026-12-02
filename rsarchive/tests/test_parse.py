@@ -436,6 +436,15 @@ class TestItalicRuns(unittest.TestCase):
         self.assertEqual("emphasised", runs[1].text)
         self.assertEqual(" plain after", runs[2].text)
 
+    def test_literal_star_emphasis_across_html_runs(self):
+        runs = italic_runs("See *The <i>Development</i> of Organisms* and *Oratio*.")
+        self.assertEqual("See The Development of Organisms and Oratio.", "".join(r.text for r in runs))
+        self.assertEqual("The Development of OrganismsOratio", "".join(r.text for r in runs if r.kind == RUN_ITALIC))
+
+    def test_non_emphasis_stars_survive(self):
+        for literal in (r"\*literal\*", "2 * 3 * 4", "**strong**", "note*", "* * *"):
+            self.assertEqual([(RUN_TEXT, literal)], [(r.kind, r.text) for r in italic_runs(literal)])
+
     def test_em_treated_as_italic(self):
         runs = italic_runs("<em>Stress</em>")
         self.assertEqual(1, len(runs))
