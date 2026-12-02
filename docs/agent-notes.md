@@ -68,6 +68,7 @@ The owner works in Word alongside these sessions. A script once took `active doc
 - A GA index lists every translation of every lecture. `--edition <dir>` (e.g. `SOL2024`) keeps one translation and numbers its lectures within that edition. A lecture the index left without a city takes it from the same-date rows of the other translations.
 - On a lecture page, everything inside `div.contentBegins` is the lecture's own content. The parser keeps all of it there: short numbered paragraphs, tables, `<figcaption>` legends, `<h4>` labels such as "From the Q&A section", and paragraphs whose opening `<p>` the source lost. The chrome filters (the 40-character rule, the boilerplate pattern) apply only outside it.
 - The source has defects of its own, e.g. a paragraph replaced by "[Error: DeepL copy failed]". Report them; don't paper over them.
+- `--edition` matches the folder of each row's *book* link. Some SOL rows link the GA index itself (GA 177, GA 183), so that edition is named `GA183`, not `SOL`; the error message lists the names it accepts.
 - Image names: `{ga}-{NN}` is an inline sketch, which is embedded. `{ga}-T{NN}` is a blackboard drawing (Tafel), which is downloaded, not embedded.
 - One GA can use the same sketch name for two drawings: GA 183's `/GA183/images/183-01.webp` and `/GA183/English/SOL/images/183-01.webp` differ. A relative `src` resolves beside the lecture page, and edition-level sketches are cached in `rsarchive_tafeln/GA{n}/<edition path>/`.
 - Essays live under `/Articles/GA{n}/`, not `/Lectures/`. `docx --url` looks an essay up in that contents page, whose table gives No., Title, Date and Journal (rows without `<tr>`). An essay page has no `div.contentBegins`: its text is in `div.English` under an `<h3>`, with the German in `div.German`. An essay gets no "Nth of K lectures" line, and its date line names the journal ("January 14, 1893 in Die Zukunft 2, 16").
@@ -86,3 +87,11 @@ The owner works in Word alongside these sessions. A script once took `active doc
 - **Before archiving or deleting anything**, show for each file the evidence that it's unused (references in code, docs, configs, data paths and ignored files; what reads it; what supersedes it) and the plan (where it goes; how to undo). Wait for approval. Prefer reversible moves. An ignored `lectures.csv` once looked dead and turned out to be the catalog's seed data.
 - To-dos are GitHub issues on `aniculescu/reader`. Reference them in commits ("Fixes #5").
 - The translation dictionary rules are in `AGENTS.md`.
+
+## Reusing a volume audit
+
+- Separate the reusable workflow from per-volume evidence. Preserve alignments, decisions, source witnesses, terminology qualifications, and validation reports in the private working area.
+- Before adapting a batch script, replace hard-coded volume paths, lecture counts, and paragraph indices with explicit inputs. Anchor edits to expected source text and hashes. Do not run a prior volume’s integration or repair scripts unchanged. Use the current package-writing and verification rules above.
+- Import contextual terminology into the master workbook with source records and exact examples. Keep imported or provisional status until reviewed; a prior volume’s translation does not automatically apply to another volume.
+- For an EPUB, verify reading-order text against the approved document, chapter navigation, note links and return links, all illustrations and translated keys, and EPUBCheck results.
+- Regenerable page renders may be removed after explicit authorization and verification of a restorable copy. Retain a deletion manifest with hashes and restore paths, the source document, renderer information, and QA decisions.
