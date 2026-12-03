@@ -13,9 +13,9 @@ those tools without duplicating them.
 | `steiner-translation-editorial` | Translation, source alignment, correction adjudication and completeness audits | Project guidance, private volume audits, dictionary |
 | `anthroposophical-lexicon` | Dictionary lookup, candidate terms, examples, review and releases | `.private/dictionary/`, dictionary plans |
 | `scholarly-edition-builder` | Annotated editions, apparatus, source-critical notes and compilations | `rsarchive.apparatus`, `rsarchive.compilation`, edition scripts |
-| `docx-book-production` | Styled Word editions and structural verification | `rsarchive docx`, `docx-check`, `word-pdf`, templates |
+| `docx-book-production` | Styled Word editions and structural verification | `rsarchive docx`, `ocrbook build --format docx`, `docx-check`, `word-pdf`, templates |
 | `epub-book-production` | Kindle-friendly EPUB 3 editions | `rsarchive.epub`, `scripts/docx_epub.py`, EPUB templates |
-| `print-publication-preflight` | Print PDF rendering and publication-readiness checks | `word-pdf`, `contents-pages`, print template |
+| `print-publication-preflight` | Print PDF rendering and publication-readiness checks | `word-pdf`, `contents-pages`, `pdf-link-check`, print template |
 | `esoteric-cover-production` | A5, KDP and Scribe cover variants | [Manifest-driven cover template](cover-production.md), `temp_covers/GA-NNN/`, EPUB cover discovery |
 | `steiner-visual-assets` | Sketches, Tafeln, restored diagrams, localized labels and animations | `rsarchive images`, `tafel-pdf`, OCR figures, private scripts |
 | `publication-release-audit` | Cross-format completion and release evidence | Tests, DOCX checks, Word rendering and release manifest reference |

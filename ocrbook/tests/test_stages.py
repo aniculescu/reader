@@ -1,14 +1,19 @@
 """figures, triage, fetch, build and the command line."""
 import io
 import json
+import shutil
+import subprocess
 import threading
 import unittest
 import urllib.request
 from contextlib import redirect_stdout
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 from ocrbook import archive, build, cli, figures, triage
 from ocrbook.tests.helpers import PNG_PATTERN, make_book, tmpdir, write_scans
+from rsarchive import docxpackage
+from rsarchive.docxbuild import print_template
 
 QUIET = {"log": lambda *_: None}
 
@@ -162,6 +167,43 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(build.run(book, ["epub"], runner=runner, **QUIET),
                          [book.workdir / "build" / "test-book.epub"])
         self.assertEqual(calls, [("pandoc", book.workdir)])
+
+    def test_docx_uses_reader_template_and_only_replaces_with_valid_output(self):
+        book = make_book(tmpdir(self))
+        book.master_path.write_text("A reviewed master.")
+        book.build_dir.mkdir()
+        output = book.build_dir / "test-book.docx"
+        output.write_bytes(b"previous export")
+
+        def bad_output(cmd, **kwargs):
+            with ZipFile(print_template()) as template, ZipFile(cmd[-1], "w") as generated:
+                for name in template.namelist():
+                    if name != "word/styles.xml":
+                        generated.writestr(name, template.read(name))
+
+        with self.assertRaisesRegex(docxpackage.DocxPackageError, "points to missing"):
+            build.run(book, ["docx"], runner=bad_output, **QUIET)
+        self.assertEqual(output.read_bytes(), b"previous export")
+
+        def valid_output(cmd, cwd, check):
+            self.assertEqual(cwd, book.workdir)
+            self.assertTrue(check)
+            self.assertEqual(cmd[cmd.index("--reference-doc") + 1], str(print_template()))
+            self.assertIn("--fail-if-warnings", cmd)
+            docxpackage.repackage(str(print_template()), cmd[-1])
+
+        self.assertEqual(build.run(book, ["docx"], runner=valid_output, **QUIET), [output])
+        docxpackage.verify(output)
+        self.assertEqual(book.master_path.read_text(), "A reviewed master.")
+
+    @unittest.skipUnless(shutil.which("pandoc"), "Pandoc is unavailable")
+    def test_docx_preserves_a_standalone_numbered_marker(self):
+        book = make_book(tmpdir(self))
+        book.master_path.write_text("Before the marker.\n\n342.\n\nAfter the marker.\n")
+        [output] = build.run(book, ["docx"], **QUIET)
+        result = subprocess.check_output(["pandoc", str(output), "--to", "plain"], text=True)
+        self.assertEqual(result.split(), ["Before", "the", "marker.", "342.", "After",
+                                          "the", "marker."])
 
 
 class CliTest(unittest.TestCase):

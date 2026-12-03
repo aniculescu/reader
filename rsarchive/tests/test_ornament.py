@@ -55,6 +55,8 @@ class OrnamentTest(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.docx = os.path.join(self.dir, "book.docx")
         with zipfile.ZipFile(self.docx, "w") as z:
+            z.writestr("[Content_Types].xml",
+                       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
             z.writestr("word/document.xml", DOC)
             z.writestr("word/_rels/document.xml.rels", RELS)
             z.writestr("word/styles.xml", "<styles/>")

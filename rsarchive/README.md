@@ -13,8 +13,8 @@ edge cases from the proven scripts in `~/.claude/scripts/` (`add_lecture.py`,
 
 ## Two goals
 
-**Goal 1 — `docx`.** Input = one or more **GA numbers** or **rsarchive lecture URLs** →
-append styled lecture blocks to a template `.docx`. The template must supply the
+**Goal 1 — `docx`.** Build a styled Word edition from RSArchive or reviewed Markdown.
+For lectures, the template must supply the
 `Heading1` / `Subtitle` / `SubtleEmphasis` (+ `FootnoteText` / `FootnoteReference`) styles
 and the ornament image relationship **`rId11`** — the toolkit carries no styling, only
 content and subtitle framing. Formatting matches `add_lecture.py` exactly.
@@ -23,7 +23,7 @@ content and subtitle framing. Formatting matches `add_lecture.py` exactly.
 translator, positions, footnotes, images, cross-references). Merge key is the lecture
 `url`; re-runs are idempotent. Only the JSON is produced now — no viz yet.
 
-Both goals share one data model: `rsarchive.models.Lecture`. Modules either *produce* a
+RSArchive inputs share one data model: `rsarchive.models.Lecture`. Modules either *produce* a
 `Lecture` (fetch/parse) or *consume* one (docxbuild/metadata/epub).
 
 ---
@@ -55,8 +55,9 @@ python3 -m rsarchive.cli <subcommand> ...
 ```
 
 Everything else is **pure stdlib** (`zipfile` / `re` / `xml` / `json` / `sqlite3`): no
-third-party deps are needed to build a `.docx` or EPUB, read/write `lectures.json`, or use
-the catalog. The catalog's optional Claude tagging needs `anthropic`.
+third-party deps are needed to build a lecture `.docx` or EPUB, read/write `lectures.json`,
+or use the catalog. Building a DOCX from Markdown requires Pandoc on your PATH. The
+catalog's optional Claude tagging needs `anthropic`.
 
 Never touch the live Reading `.docx`: pass a copy as `--template`/`--docx`. Google Drive
 reprocesses `.docx` after save, so verify diffs against a **fresh** copy, not a stale one.
@@ -65,9 +66,9 @@ reprocesses `.docx` after save, so verify diffs against a **fresh** copy, not a 
 
 ## CLI examples
 
-Invoke as `python -m rsarchive.cli <subcommand>`. Inputs are resolved via repeatable
-`--ga N` (expanded through the authoritative GA index) and `--url U` (a bare lecture URL);
-at least one is required and they may be mixed.
+Invoke as `uv run rsarchive <subcommand>`. RSArchive lecture inputs are resolved via
+repeatable `--ga N` (expanded through the authoritative GA index) and `--url U` (a bare
+lecture URL). They may be mixed.
 
 ### Generate a `.docx`
 
@@ -110,6 +111,50 @@ Subtitle framing (mirrors `add_lecture.py`; precedence **clauses > collection > 
 `--place end|top` (default `end`, inserts before `<w:sectPr>`); `--dry-run` validates and
 reports counts without writing.
 
+### Generate a Word edition from a local master
+
+```sh
+uv run rsarchive docx --markdown master.md --appendix notes.md --out edition.docx \
+    --cover cover.png --toc --ornaments
+uv run rsarchive docx --ocr-book sylva-sylvarum --out sylva.docx
+```
+
+`--markdown` reads the master and any repeatable `--appendix` files. Put the book’s
+title and author in the master’s YAML metadata, and write figure paths relative to
+the master directory. `--ocr-book` reads the prepared `master.md`, metadata and appendices
+from the named OCR profile or profile TOML. Pass `--workdir` to select another copy of
+the prepared files. `ocrbook build --format docx` uses the same Word builder and its
+conventional output path.
+
+Both local and RSArchive sources support `--template`, `--cover`, `--toc`, and
+`--ornaments`. Markdown `--toc` creates linked entries for level-one headings.
+The builder checks the completed DOCX before replacing the requested output.
+
+For Markdown and OCR masters, `--toc-pages` creates the contents, renders the
+edition with Word, and checks the printed numbers against the PDF link destinations.
+Several headings can share a page. This uses a single section with decimal page
+numbering starting at 1, as in Reader's print template.
+
+If Word asks for file access on the first render, grant access to
+`temp_translations/ReaderProofs/WordExchange`. Reader reuses this folder for
+temporary proof copies and their PDFs, so subsequent renders can run unattended.
+
+```sh
+uv run --extra edition rsarchive docx --markdown master.md --toc-pages --out edition.docx
+uv run rsarchive word-pdf edition.docx --out word-proof.pdf
+uv run --extra edition rsarchive contents-pages edition.docx --check --pdf word-proof.pdf
+```
+
+`--check` reads a Word PDF proof with working internal links and leaves the DOCX
+untouched. If you export PDFs from Word manually, start with a DOCX built using
+`--toc`, fill the numbers from its first export, then export the numbered DOCX
+and run `--check` against that PDF.
+
+```sh
+uv run --extra edition rsarchive contents-pages linked.docx --linked \
+    --pdf first-word-proof.pdf --out edition.docx
+```
+
 ### Emit / append `lectures.json`
 
 ```sh
@@ -145,13 +190,51 @@ python -m rsarchive.cli docx-check D.docx [E.docx ...]
 # Render with Microsoft Word (a uniquely named copy; your open documents are untouched):
 python -m rsarchive.cli word-pdf D.docx [--out D.pdf]
 
-# Fill a contents page's page numbers from Word's render (re-renders until stable):
+# Fill a lecture edition's page numbers from Word (re-renders until stable):
 uv run --with pypdf python -m rsarchive.cli contents-pages D.docx [--pdf D.pdf]
 # …or at build time: docx … --toc --toc-pages
 
 # The SQLite catalog (init / import / subjects / refs / tags / ingest / export / dump ...):
 python -m rsarchive.cli catalog --help
 ```
+
+### Verify rendered PDF links
+
+```sh
+uv run --extra edition rsarchive pdf-link-check proof.pdf expected-links.json
+```
+
+List the checks you expect in a JSON array. Each `page` is a physical PDF page
+number, starting at 1. Use each renderer’s own page numbers. For example, to
+verify a contents entry and a return link:
+
+```json
+[
+  {
+    "source": {"page": 2, "text": "Chapter One"},
+    "target": {"page": 5, "text": "Chapter One"}
+  },
+  {
+    "source": {"page": 5, "text": "Return to contents"},
+    "target": {"page": 2, "text": "Contents"}
+  }
+]
+```
+
+Each source must be covered by internal PDF link annotations across its visible
+text. The destination must land at the expected text on the specified page. For a
+deliberate top-of-page link, add `"landing": "page-top"` to that check. Text must
+be extractable on the specified page. Matching ignores layout whitespace and
+folds ligatures. If the same text occurs more than once on a page, specify an
+`"occurrence"` on that location, counting matches from 1 in PDF block order.
+
+For contents and notes, list each separately clickable label, printed folio, or
+return mark that should be verified. Use the expected printed number as source
+text when checking a folio. The command reports each requested check as JSON and
+exits with status 1 for failed checks or 2 for invalid inputs. Results apply to
+the links listed in the expectations file. Some renderers print native footnote
+markers without exporting clickable annotations. The audit reports those as failures
+when the markers are listed as expected links.
 
 ---
 

@@ -14,7 +14,7 @@ Wires the toolkit together:  fetch -> parse -> (images) -> docxbuild / metadata.
 
 Subcommands
 -----------
-  docx          build/append a styled .docx from lectures (GA numbers and/or URLs)
+  docx          build a styled .docx from RSArchive, Markdown or an OCR book profile
   json          emit/append lectures.json metadata (merge by url)
   images        discover + download tafeln/sketches for a GA (or GA range)
   tafel-pdf     print PDF of the blackboard drawings (Tafeln) of one or more GAs
@@ -25,6 +25,7 @@ Subcommands
   docx-check    list the defects Word rejects in .docx packages
   word-pdf      render a .docx to PDF with Microsoft Word (on a copy)
   contents-pages  fill a contents page's page numbers from Word's render
+  pdf-link-check  verify internal links and destinations in a rendered PDF
   catalog       the canonical SQLite catalog: init/import/subjects/refs/export/dump
 
 Subtitle framing (docx / json) mirrors add_lecture.py, with precedence
@@ -41,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import List, Optional
@@ -298,7 +300,62 @@ def _attach_apparatus(args, lectures: list) -> None:
                 [models.Run(kind=models.RUN_ITALIC, text=summary)]))
 
 
+def _docx_from_markdown(args) -> int:
+    from rsarchive import docxbuild
+
+    lecture_flags = ("ga", "url", "book", "index", "edition", "json", "no_body",
+                     "before_title", "out_images", "embed_sketches", "no_images", "overwrite",
+                     "no_apparatus", "apparatus", "cycle_num", "cycle_count", "cycle_ga",
+                     "cycle_title", "subcycle", "subcycle_num", "subcycle_count",
+                     "collection_title", "collection_count", "source_ga", "clause")
+    if any(getattr(args, flag) for flag in lecture_flags) or args.place != "end":
+        raise ValueError("Markdown and OCR profiles cannot be combined with RSArchive source options")
+    if args.workdir and not args.ocr_book:
+        raise ValueError("--workdir requires --ocr-book")
+
+    appendices = list(args.appendix)
+    options = {}
+    if args.ocr_book:
+        from ocrbook import profile
+
+        book = profile.load(args.ocr_book, workdir=args.workdir)
+        master = book.master_path
+        appendices = [*(book.workdir / name for name in book.master.appendices), *appendices]
+        options = {"title": book.title, "author": book.author, "language": book.language}
+    else:
+        master = args.markdown
+    template = Path(args.template)
+    output = Path(args.out)
+    inputs = [master, *appendices, template]
+    if args.cover:
+        inputs.append(Path(args.cover))
+    if output.resolve() in {p.resolve() for p in inputs}:
+        raise ValueError("--out must differ from the source files")
+    if args.dry_run:
+        for path in inputs:
+            if not path.is_file():
+                raise FileNotFoundError(path)
+        print(f"[dry-run] {master} and {len(appendices)} appendices resolved.")
+        return 0
+    docxbuild.markdown_book(master, output, appendices=appendices, template=template,
+                           toc=args.toc, toc_pages=args.toc_pages,
+                           cover=args.cover, ornaments=args.ornaments, **options)
+    print(f"Wrote {args.out}.")
+    return 0
+
+
 def cmd_docx(args) -> int:
+    if args.markdown or args.ocr_book:
+        try:
+            return _docx_from_markdown(args)
+        except (ValueError, OSError, RuntimeError, LookupError, subprocess.CalledProcessError) as exc:
+            print(f"docx: {exc}", file=sys.stderr)
+            return 2
+    if args.appendix or args.workdir:
+        print("docx: --appendix and --workdir require a local Markdown or OCR book source.",
+              file=sys.stderr)
+        return 2
+
     from rsarchive import docxbuild, metadata
 
     # A compilation supplies its own order and framing; --ga/--url take the CLI's
@@ -345,38 +402,21 @@ def cmd_docx(args) -> int:
         print(f"[dry-run] {len(lectures)} lecture(s) resolved; nothing written.")
         return 0
 
-    docxbuild.add_lectures(args.template, args.out, lectures,
-                           place=args.place, before_title=args.before_title,
-                           preserve_order=compiled is not None
-                           or bool(getattr(args, "book", None)))
+    def build(candidate: str) -> None:
+        docxbuild.add_lectures(args.template, candidate, lectures,
+                              place=args.place, before_title=args.before_title,
+                              preserve_order=compiled is not None or bool(args.book))
+        if do_images or args.embed_sketches:
+            from rsarchive import illustrations
+
+            for lecture in lectures:
+                if lecture.images.sketches:
+                    illustrations.embed_lecture_sketches(candidate, lecture, out=candidate)
+
+    docxbuild.build_book(Path(args.out), build, baseline=Path(args.template),
+                         toc=args.toc, toc_pages=args.toc_pages, cover=args.cover,
+                         ornaments=args.ornaments)
     print(f"Wrote {args.out} ({len(lectures)} lecture(s) considered).")
-
-    if do_images or args.embed_sketches:
-        from rsarchive import illustrations
-        for lecture in lectures:
-            if lecture.images.sketches:
-                illustrations.embed_lecture_sketches(args.out, lecture, out=args.out)
-
-    # Front matter and ornaments are applied to the finished document, in reading
-    # order: the cover goes to the very front, then the contents page before chapter one.
-    if args.ornaments or args.toc or args.cover:
-        from rsarchive import illustrations
-
-        if args.ornaments:
-            n = illustrations.add_chapter_ornaments(args.out)
-            print("Inserted %d chapter ornament(s)." % n)
-        if args.toc:
-            n = illustrations.add_contents(args.out)
-            print("Inserted a contents page with %d entr%s."
-                  % (n, "y" if n == 1 else "ies") if n
-                  else "Contents page already present — left alone.")
-        if args.cover:
-            added = illustrations.add_cover(args.out, args.cover)
-            print("Cover page added." if added else "Cover already present — left alone.")
-        if args.toc and args.toc_pages:
-            # Last: page numbers depend on everything above, the cover included.
-            from rsarchive import contents
-            contents.fill_pages(args.out)
 
     if args.json:
         metadata.upsert_many(args.json, lectures, include_body=not args.no_body)
@@ -523,8 +563,12 @@ def cmd_remove(args) -> int:
 def cmd_word_pdf(args) -> int:
     from rsarchive import wordpdf
 
-    pdf = wordpdf.word_pdf(args.docx, out=args.out, work_dir=args.work_dir,
-                           timeout=args.timeout)
+    try:
+        pdf = wordpdf.word_pdf(args.docx, out=args.out, work_dir=args.work_dir,
+                               timeout=args.timeout)
+    except (OSError, RuntimeError) as exc:
+        print(f"word-pdf: {exc}", file=sys.stderr)
+        return 1
     print(pdf)
     return 0
 
@@ -532,8 +576,14 @@ def cmd_word_pdf(args) -> int:
 def cmd_contents_pages(args) -> int:
     from rsarchive import contents
 
-    pages = contents.fill_pages(args.docx, pdf=args.pdf, out=args.out, rounds=args.rounds)
-    print("Contents page numbers: %s" % ", ".join(str(p) for p in pages.values()))
+    try:
+        pages = contents.fill_pages(args.docx, pdf=args.pdf, out=args.out, rounds=args.rounds,
+                                    linked=args.linked or args.check, check=args.check)
+    except (OSError, ValueError, LookupError, RuntimeError) as exc:
+        print(f"contents-pages: {exc}", file=sys.stderr)
+        return 1
+    print("%scontents page numbers: %s" %
+          ("Verified " if args.check else "", ", ".join(str(p) for p in pages.values())))
     return 0
 
 
@@ -541,6 +591,20 @@ def cmd_docx_check(args) -> int:
     from rsarchive import docxpackage
 
     return docxpackage.main(list(args.docx))
+
+
+def cmd_pdf_link_check(args) -> int:
+    import json
+
+    from rsarchive import pdf_links
+
+    try:
+        report = pdf_links.audit(args.pdf, pdf_links.load_expectations(args.expectations))
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"pdf-link-check: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return int(report["failed"] != 0)
 
 
 # --------------------------------------------------------------------------- argparse
@@ -554,12 +618,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="command", required=True)
 
     # docx
-    d = sub.add_parser("docx", help="build/append a styled .docx from lectures")
+    d = sub.add_parser("docx", help="build a styled .docx from RSArchive or local Markdown")
     _add_input_flags(d)
-    template = Path(__file__).resolve().parents[1] / "templates" / "print-template.docx"
-    if not template.is_file():  # installed wheel
-        template = Path(__file__).with_name("print-template.docx")
-    d.add_argument("--template", default=str(template),
+    local = d.add_mutually_exclusive_group()
+    local.add_argument("--markdown", type=Path, metavar="FILE", help="reviewed Markdown master")
+    local.add_argument("--ocr-book", metavar="PROFILE", help="ocrbook name or profile TOML")
+    d.add_argument("--workdir", help="working folder for --ocr-book")
+    d.add_argument("--appendix", type=Path, action="append", default=[], metavar="FILE",
+                   help="append a Markdown file after the master (repeatable)")
+    from rsarchive.docxbuild import print_template
+
+    d.add_argument("--template", default=str(print_template()),
                    help="styled Word template (default: Reader print template)")
     d.add_argument("--out", required=True, help="output .docx")
     d.add_argument("--json", help="also upsert JSON records into this lectures.json")
@@ -587,8 +656,8 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--toc", action="store_true",
                    help="insert a contents page listing every chapter and its date")
     d.add_argument("--toc-pages", action="store_true",
-                   help="with --toc, fill in its page numbers from a Word render "
-                        "(needs Microsoft Word and pypdf)")
+                   help="fill contents page numbers from Word (use --toc for RSArchive, "
+                        "--extra edition for Markdown or OCR profiles)")
     d.add_argument("--ornaments", action="store_true",
                    help="draw the lemniscate separator under each chapter heading")
     # The apparatus course filter reuses --subcycle from the framing flags, exactly as
@@ -680,7 +749,7 @@ def build_parser() -> argparse.ArgumentParser:
                                          "your open documents are never touched)")
     wp.add_argument("docx")
     wp.add_argument("--out", help="PDF path (default: this run's subfolder in the work directory)")
-    wp.add_argument("--work-dir", help="where Word's copy is made")
+    wp.add_argument("--work-dir", help="parent folder for WordExchange and retained PDF proofs")
     wp.add_argument("--timeout", type=int, default=600, help="seconds (default 600)")
     wp.set_defaults(func=cmd_word_pdf)
 
@@ -690,9 +759,18 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("docx")
     cp.add_argument("--pdf", help="read this render once instead of rendering with Word")
     cp.add_argument("--out", help="write here instead of updating DOCX in place")
+    cp.add_argument("--linked", action="store_true",
+                    help="follow the Reader contents links in the Word PDF (PyMuPDF)")
+    cp.add_argument("--check", action="store_true",
+                    help="verify stored and printed numbers against the PDF links without writing")
     cp.add_argument("--rounds", type=int, default=3,
                     help="most Word renders before giving up on stable numbers (default 3)")
     cp.set_defaults(func=cmd_contents_pages)
+
+    links = sub.add_parser("pdf-link-check", help="audit clickable PDF text and its destinations")
+    links.add_argument("pdf", type=Path)
+    links.add_argument("expectations", type=Path, help="JSON array of expected internal links")
+    links.set_defaults(func=cmd_pdf_link_check)
 
     # catalog (DATA CORE): init | import | subjects | refs | export | dump
     cat = sub.add_parser(

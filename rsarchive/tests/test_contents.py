@@ -13,12 +13,19 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 from unittest import mock
 
 from rsarchive import contents, docxpackage, illustrations, wordpdf
+
+try:
+    import pymupdf
+except ImportError:
+    pymupdf = None
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 CT = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -55,7 +62,9 @@ DOC = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 
 class ContentsTestBase(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = temp.name
         self.docx = os.path.join(self.dir, "book.docx")
         with zipfile.ZipFile(self.docx, "w") as z:
             z.writestr("[Content_Types].xml", CT)
@@ -136,17 +145,79 @@ class FillPagesTest(ContentsTestBase):
         self.assertRegex(self.doc(), r'_contents_003".*?<w:t[^>]*>5</w:t>')
 
 
+@unittest.skipIf(pymupdf is None, "edition extra is unavailable")
+class LinkedPagesTest(ContentsTestBase):
+    PAGES = {"_contents_001": 2, "_contents_002": 2, "_contents_003": 3}
+
+    def setUp(self):
+        super().setUp()
+        doc = self.doc().replace('w:val="Subtitle"', 'w:val="Normal"')
+        illustrations._repackage_byte_for_byte(
+            self.docx, self.docx, changed={"word/document.xml": doc.encode()})
+        illustrations.add_contents(self.docx, page_slots=False)
+
+    def proof(self, name, numbers=(), *, mislinked=False):
+        path = os.path.join(self.dir, name + ".pdf")
+        with pymupdf.open() as pdf:
+            for _ in range(3):
+                pdf.new_page()
+            toc = pdf[0]
+            toc.insert_text((70, 60), "Contents")
+            for i, (label, page, target_y) in enumerate([
+                ("Apocalypse I", 1, 100),
+                ("Apocalypse II", 1, 380),
+                ("Pitris", 2, 130),
+            ]):
+                row_y = 100 + 30 * i
+                toc.insert_text((70, row_y), label)
+                pdf[page].insert_text((70, target_y), label)
+                toc.insert_link({"kind": pymupdf.LINK_GOTO, "page": page,
+                                 "from": toc.search_for(label)[-1],
+                                 "to": pymupdf.Point(70, 490 if mislinked else target_y - 10)})
+                if numbers:
+                    toc.insert_text((450, row_y), f".......{numbers[i]}")
+            pdf.save(path)
+        return path
+
+    def test_resolves_shared_pages_and_rechecks_the_printed_numbers(self):
+        initial = self.proof("initial")
+        final = self.proof("final", [2, 2, 3])
+        render = mock.Mock(side_effect=[initial, final])
+        pages = contents.fill_pages(self.docx, linked=True, render=render, log=lambda _: None)
+        self.assertEqual(pages, self.PAGES)
+        self.assertEqual(render.call_count, 2)
+        self.assertEqual(self.doc().count('w:leader="dot"'), 3)
+        self.assertRegex(self.doc(), r'_contents_002".*?<w:tab/>.*?<w:t[^>]*>2</w:t>')
+        self.assertEqual(docxpackage.problems({"word/document.xml": self.doc().encode()}), [])
+
+    def test_check_is_read_only_and_rejects_a_wrong_printed_number(self):
+        contents.fill_pages(self.docx, linked=True, pdf=self.proof("initial"))
+        valid = self.proof("valid", [2, 2, 3])
+        wrong = self.proof("wrong", [2, 3, 3])
+        with open(self.docx, "rb") as stream:
+            before = stream.read()
+        self.assertEqual(contents.fill_pages(self.docx, linked=True, check=True, pdf=valid),
+                         self.PAGES)
+        with self.assertRaisesRegex(ValueError, "printed contents numbers"):
+            contents.fill_pages(self.docx, linked=True, check=True, pdf=wrong)
+        with open(self.docx, "rb") as stream:
+            self.assertEqual(before, stream.read())
+
+    def test_rejects_a_link_to_the_right_page_at_the_wrong_position(self):
+        proof = self.proof("mislinked", mislinked=True)
+        with self.assertRaisesRegex(LookupError, "does not land at 'Apocalypse I'"):
+            contents.fill_pages(self.docx, linked=True, pdf=proof)
+
+
 class _Result:
     def __init__(self, returncode=0, stderr=""):
         self.returncode, self.stderr, self.stdout = returncode, stderr, ""
 
 
-class WordPdfTest(unittest.TestCase):
+class WordPdfTest(ContentsTestBase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
-        self.docx = os.path.join(self.dir, "book.docx")
-        with open(self.docx, "wb") as fh:
-            fh.write(b"PK")
+        super().setUp()
+        self.dir = os.path.realpath(self.dir)
         self.calls = []
 
     def fake_word(self, ok=True):
@@ -158,19 +229,58 @@ class WordPdfTest(unittest.TestCase):
             return _Result(0 if ok else 1, "" if ok else "Word did not open")
         return run
 
-    def test_word_sees_a_uniquely_named_copy_in_its_own_folder(self):
+    def test_word_reuses_the_folder_with_distinct_proof_names(self):
         with mock.patch.object(wordpdf, "_check_word", lambda: None):
             pdf = wordpdf.word_pdf(self.docx, work_dir=self.dir, runner=self.fake_word())
-        argv, kw = self.calls[0]
-        self.assertEqual(argv[:2], ["osascript", "-"])
-        copy, name, folder = argv[2], argv[4], argv[5]
-        self.assertRegex(name, r"^book\.[0-9a-f]{8}\.docx$")
-        self.assertEqual(os.path.basename(copy), name)
-        self.assertEqual(folder, ":" + os.path.basename(os.path.dirname(copy)))
-        self.assertNotEqual(os.path.dirname(copy), self.dir)
+            second = wordpdf.word_pdf(self.docx, work_dir=self.dir, runner=self.fake_word())
+        for argv, _ in self.calls:
+            self.assertEqual(argv[:2], ["osascript", "-"])
+            copy, rendered, name = argv[2:5]
+            self.assertRegex(name, r"^proof-.+\.docx$")
+            self.assertEqual(os.path.basename(copy), name)
+            self.assertEqual(os.path.dirname(copy), os.path.join(self.dir, "WordExchange"))
+            self.assertEqual(os.path.splitext(copy)[0] + ".pdf", rendered)
+        self.assertNotEqual(self.calls[0][0][2], self.calls[1][0][2])
+        self.assertNotEqual(pdf, second)
+        self.assertEqual(os.listdir(os.path.join(self.dir, "WordExchange")), [])
         self.assertNotIn("active document", wordpdf._SCRIPT)
-        self.assertFalse(os.path.exists(copy))                    # the copy is cleaned up
         self.assertTrue(str(pdf).endswith("book.pdf") and os.path.exists(pdf))
+
+    def test_word_uses_heading_bookmarks_for_body_links_in_the_proof_copy(self):
+        doc = DOC
+        for number, title in enumerate(("Apocalypse I", "Apocalypse II"), 1):
+            heading = para(title, "Heading1")
+            doc = doc.replace(heading, f'<w:bookmarkStart w:id="{number}" w:name="chapter_{number}"/>'
+                              + heading)
+            body = para(f"Body of {title}.")
+            link = (f'<w:hyperlink w:anchor="chapter_{3 - number}">'
+                    '<w:r><w:t>See chapter</w:t></w:r></w:hyperlink>')
+            doc = doc.replace(body, body + f'<w:p>{link}</w:p><w:bookmarkEnd w:id="{number}"/>')
+        doc = doc.replace("<w:sectPr>",
+                          '<w:p><w:bookmarkStart w:id="3" w:name="note"/>'
+                          '<w:r><w:t>Note</w:t></w:r><w:bookmarkEnd w:id="3"/></w:p>'
+                          '<w:p><w:hyperlink w:anchor="note"><w:r><w:t>See note</w:t></w:r>'
+                          '</w:hyperlink></w:p><w:sectPr>')
+        docxpackage.repackage(self.docx, self.docx, {"word/document.xml": doc})
+        illustrations.add_contents(self.docx)
+        source = Path(self.docx).read_bytes()
+
+        def inspect_and_render(argv, **kwargs):
+            copied = docxpackage.read(argv[2])[2]
+            original = docxpackage.read(self.docx)[2]
+            self.assertEqual([part for part in original if original[part] != copied[part]],
+                             ["word/document.xml"])
+            xml = copied["word/document.xml"].decode()
+            self.assertEqual(re.findall(r'w:anchor="([^"]+)"', xml),
+                             ["_contents_001", "_contents_002", "_contents_003",
+                              "_contents_002", "_contents_001", "note"])
+            self.assertEqual(re.findall(r'<w:bookmarkStart[^>]* w:name="([^"]+)"', xml),
+                             re.findall(r'<w:bookmarkStart[^>]* w:name="([^"]+)"', self.doc()))
+            return self.fake_word()(argv, **kwargs)
+
+        with mock.patch.object(wordpdf, "_check_word"):
+            wordpdf.word_pdf(self.docx, work_dir=self.dir, runner=inspect_and_render)
+        self.assertEqual(Path(self.docx).read_bytes(), source)
 
     def test_out_moves_the_pdf(self):
         out = os.path.join(self.dir, "out", "final.pdf")
@@ -184,6 +294,14 @@ class WordPdfTest(unittest.TestCase):
                 self.assertRaises(RuntimeError) as err:
             wordpdf.word_pdf(self.docx, work_dir=self.dir, runner=self.fake_word(ok=False))
         self.assertIn("Word did not open", str(err.exception))
+        self.assertEqual(os.listdir(os.path.join(self.dir, "WordExchange")), [])
+
+    def test_a_timed_out_render_cleans_up_and_names_the_permission_folder(self):
+        runner = mock.Mock(side_effect=subprocess.TimeoutExpired("osascript", 1))
+        with mock.patch.object(wordpdf, "_check_word"), \
+                self.assertRaisesRegex(RuntimeError, "grant access to .*WordExchange"):
+            wordpdf.word_pdf(self.docx, work_dir=self.dir, runner=runner)
+        self.assertEqual(os.listdir(os.path.join(self.dir, "WordExchange")), [])
 
 
 if __name__ == "__main__":

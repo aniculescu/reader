@@ -52,12 +52,13 @@ New edits get a new script that imports the shared helpers. Don't re-run an earl
 The owner works in Word alongside these sessions. A script once took `active document`, which turned out to be the owner's own open book, and closed it.
 - Before opening, record which documents are already open. Only save or close documents your script opened.
 - Never fall back to `active document`. If the target isn't found, stop and report.
-- Word stages proof copies in `temp_translations/ReaderProofs` by default. Pass `--work-dir` to choose a different proof folder. A `~$` lock file next to a document means Word has it open.
-- If Word's sandbox has no grant for the proof folder, Word shows "Grant File Access" for the copy and the render times out (AppleEvent -1712). `word-pdf` then deletes the copy, so the dialog is stale: cancel only that dialog, after checking that it names the proof copy. The owner has to grant the folder in Word before the next render.
+- Reader gives each proof copy a unique name in `temp_translations/ReaderProofs/WordExchange`. macOS hands that copy to Word through Launch Services. Word exports the PDF into the same folder and Reader moves it to the requested output. The exchange folder is reused so its file-access grant applies to later renders. Pass `--work-dir` to choose a different parent folder for standalone exports.
+- If Word shows "Grant File Access" on the first export, select the dedicated `WordExchange` folder. If the command has timed out, cancel the expired dialog and retry. A `~$` lock file next to a document means Word still has it open.
+- In Markdown editions with a Reader contents list, the proof copy uses the contents bookmark for body links to the same heading. Word's scripted PDF export can misplace links to Pandoc's surrounding section bookmarks. The source DOCX keeps its original bookmarks and links.
 
 `rsarchive/wordpdf.py` (`word-pdf`) follows these rules. Use it rather than writing a new script. Quirks of the installed Word, for anything it doesn't cover:
 - `full name of d` and `document "x.docx"` (by name) return `missing value`.
-- Find the target by index: loop `repeat with i from 1 to (count of documents)`, put `name of document i` and `(path of document i) as text` into variables, compare those, and remember the index. Then `save as (document hit) file name … file format format PDF` and `close (document hit) saving no`.
+- Find the target by index: loop `repeat with i from 1 to (count of documents)`, put `name of document i` and `(path of document i) as text` into variables, compare those, and remember the index. Then `save as (document hit) file name … file format format PDF` and `close (document hit) saving no`. Use an HFS text path for the PDF (`(POSIX file pdfPath) as text`).
 - Don't compare a document reference with `missing value`; it misfires. Don't inline `(path of d as text)` inside an `if`.
 - `before` is reserved and can't be a variable name.
 - Listing documents right after `open` can fail with "doesn't understand count". Wait and retry.

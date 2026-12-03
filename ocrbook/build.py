@@ -1,4 +1,4 @@
-"""Build EPUB and/or PDF from ``master.md`` (and the profile's appendices) with Pandoc.
+"""Build EPUB, PDF or Reader DOCX from ``master.md`` and the profile's appendices.
 
 Pandoc runs inside the workdir, so the figure paths in master.md resolve. The title, author
 and language come from the profile. PDF needs a Pandoc PDF engine (a LaTeX install, or
@@ -12,13 +12,20 @@ from pathlib import Path
 
 from ocrbook.profile import Book
 
-FORMATS = ("epub", "pdf")
+DEFAULT_FORMATS = ("epub", "pdf")
+FORMATS = (*DEFAULT_FORMATS, "docx")
 
 
 def command(book: Book, fmt: str, pdf_engine: str = "") -> list[str]:
     if fmt not in FORMATS:
         raise ValueError("format must be one of %s" % ", ".join(FORMATS))
     out = book.build_dir / ("%s.%s" % (book.name, fmt))
+    if fmt == "docx":
+        from rsarchive.docxbuild import markdown_command, print_template
+
+        return markdown_command([book.master_path.name, *book.master.appendices],
+                                str(out.relative_to(book.workdir)), print_template(),
+                                title=book.title, author=book.author, language=book.language)
     cmd = ["pandoc", book.master_path.name, *book.master.appendices,
            "--metadata", "title=%s" % book.title, "-o", str(out.relative_to(book.workdir))]
     if book.author:
@@ -30,7 +37,7 @@ def command(book: Book, fmt: str, pdf_engine: str = "") -> list[str]:
     return cmd
 
 
-def run(book: Book, formats=FORMATS, *, pdf_engine: str = "", runner=subprocess.run,
+def run(book: Book, formats=DEFAULT_FORMATS, *, pdf_engine: str = "", runner=subprocess.run,
         log=print) -> list[Path]:
     if runner is subprocess.run and shutil.which("pandoc") is None:
         raise RuntimeError("pandoc is not installed (brew install pandoc)")
@@ -44,7 +51,16 @@ def run(book: Book, formats=FORMATS, *, pdf_engine: str = "", runner=subprocess.
     built = []
     for fmt in formats:
         cmd = command(book, fmt, pdf_engine)
-        log("$ " + " ".join(cmd))
-        runner(cmd, cwd=book.workdir, check=True)
-        built.append(book.workdir / cmd[-1])
+        output = book.workdir / cmd[-1]
+        if fmt == "docx":
+            from rsarchive.docxbuild import markdown_book
+
+            markdown_book(book.master_path, output,
+                          appendices=[book.workdir / name for name in book.master.appendices],
+                          title=book.title, author=book.author, language=book.language,
+                          runner=runner, log=log)
+        else:
+            log("$ " + " ".join(cmd))
+            runner(cmd, cwd=book.workdir, check=True)
+        built.append(output)
     return built

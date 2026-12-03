@@ -1,6 +1,6 @@
 # ocrbook
 
-Turns a scanned book into a reviewed Markdown master, then into EPUB or PDF. One pipeline,
+Turns a scanned book into a reviewed Markdown master, then into EPUB, PDF or Reader DOCX. One pipeline,
 driven by a per-book profile in `ocrbook/books/`. It replaces two earlier one-book pipelines,
 whose output it reproduces byte for byte (see [Verification](#verification)):
 
@@ -25,6 +25,7 @@ uv run ocrbook run sylva-sylvarum          # fetch, ocr, parse, reconcile, figur
 uv run ocrbook triage sylva-sylvarum       # decide conflicts at http://127.0.0.1:5050
 uv run ocrbook assemble sylva-sylvarum     # re-apply decisions to master.md
 uv run ocrbook build sylva-sylvarum        # build/<name>.epub and .pdf
+uv run ocrbook build sylva-sylvarum --format docx  # build/<name>.docx
 ```
 
 | Stage | Reads | Writes |
@@ -37,7 +38,27 @@ uv run ocrbook build sylva-sylvarum        # build/<name>.epub and .pdf
 | `figures` | `_hocr.html`, the scans | `work/figures/*.png`, `work/figures_manifest.json` |
 | `triage` | `work/conflicts.jsonl` | `work/decisions.jsonl` (append-only) |
 | `assemble` | reconciled text, decisions, figures | `master.md` |
-| `build` | `master.md`, appendices | `build/<name>.epub`, `.pdf` |
+| `build` | `master.md`, appendices | `build/<name>.epub`, `.pdf`, or `.docx` |
+
+### Word output
+
+`--format docx` calls the shared [Reader Word builder](../rsarchive/README.md#generate-a-word-edition-from-a-local-master).
+Use `rsarchive docx --ocr-book PROFILE --out FILE` to specify an output path or add a
+cover, linked contents, and chapter ornaments. With Word installed, use
+`uv run --extra edition rsarchive docx --ocr-book PROFILE --toc-pages --out FILE`
+to add contents with verified printed page numbers. Pandoc uses Reader’s print template
+for styles and page layout. It reads
+`master.md` and the configured appendices as Markdown, embeds local figures, and
+converts Markdown footnotes and links to Word. Automatic typographic substitutions
+are disabled for this format. Pandoc warnings (including missing figures) and package
+defects stop the DOCX build before it replaces any previous export.
+
+Use `--workdir DIR` to build from a copy of an already reviewed Markdown master named
+`master.md` alongside its assets. The build starts with that master and leaves the
+OCR stages for separate commands. Before releasing the DOCX, check reading order and
+completeness against the master, render it with `rsarchive word-pdf`, and inspect the
+pages. Use [`pdf-link-check`](../rsarchive/README.md#verify-rendered-pdf-links) for
+navigation in the PDF proof.
 
 The intermediate files keep the formats the Sylva scripts used. Conflict ids hash the page,
 both readings and the context, so decisions survive a rerun while those stay unchanged.

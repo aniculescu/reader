@@ -14,16 +14,18 @@ Subcommands
   figures     crop illustrations found in the hOCR into work/figures/
   assemble    write master.md (decisions, cleanup, overrides, figures)
   triage      local web page for deciding conflicts
-  build       EPUB/PDF from master.md with Pandoc
+  build       EPUB/PDF/Reader DOCX from master.md with Pandoc
   run         fetch, ocr, parse, reconcile, figures, assemble (those the profile uses)
 """
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
 from ocrbook import profile as profiles
+from ocrbook.build import DEFAULT_FORMATS, FORMATS
 
 
 def _pages(spec: str) -> list[int]:
@@ -68,9 +70,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = book_command("triage", "local web page for deciding conflicts")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=5050)
-    p = book_command("build", "EPUB/PDF from master.md with Pandoc")
-    p.add_argument("--format", action="append", choices=["epub", "pdf"],
-                   help="repeatable; default both")
+    p = book_command("build", "EPUB/PDF/Reader DOCX from master.md with Pandoc")
+    p.add_argument("--format", action="append", choices=FORMATS,
+                   help="repeatable; default EPUB and PDF")
     p.add_argument("--pdf-engine", default="", help="passed to pandoc for PDF")
     p = book_command("run", "every non-interactive stage the profile uses")
     p.add_argument("--workers", type=int, help="parallel pages (default: the profile's)")
@@ -143,10 +145,11 @@ def main(argv=None) -> int:
         elif args.command == "build":
             from ocrbook import build
 
-            build.run(book, args.format or build.FORMATS, pdf_engine=args.pdf_engine)
+            build.run(book, args.format or DEFAULT_FORMATS, pdf_engine=args.pdf_engine)
         elif args.command == "run":
             run_stages(book, args)
-    except (profiles.ProfileError, FileNotFoundError, ValueError, RuntimeError, LookupError) as exc:
+    except (profiles.ProfileError, FileNotFoundError, ValueError, RuntimeError, LookupError,
+            subprocess.CalledProcessError) as exc:
         print("ocrbook: %s" % exc, file=sys.stderr)
         return 2
     return 0

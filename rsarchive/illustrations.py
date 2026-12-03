@@ -90,7 +90,7 @@ def max_rid(rels: str) -> int:
 
 def max_draw_id(doc: str) -> int:
     """Highest wp:docPr / pic:cNvPr drawing id present in document.xml (0 if none)."""
-    ids = [int(x) for x in re.findall(r'(?:wp:docPr|pic:cNvPr) id="(\d+)"', doc)]
+    ids = [int(x) for x in re.findall(r'<(?:wp:docPr|pic:cNvPr)\b[^>]*\sid="(\d+)"', doc)]
     return max(ids) if ids else 0
 
 
@@ -164,6 +164,14 @@ def _repackage_byte_for_byte(
     of the proven scripts. :func:`rsarchive.docxpackage.repackage` checks the result first
     and raises, writing nothing, if this edit introduced a defect Word would reject."""
     docxpackage.repackage(src_docx, out_docx, changed, new_entries)
+
+
+def _add_png(parts: docxpackage.Parts, image: str) -> str:
+    """Embed a PNG using a fresh part and return its document relationship."""
+    media_name = next_media_name(list(parts), "png")
+    parts[media_name] = Path(image).read_bytes()
+    docxpackage.declare_content_type(parts, media_name, "image/png")
+    return docxpackage.link(parts, "word/document.xml", media_name, "image")
 
 
 # ----------------------------------------------------------------- embed inline sketch
@@ -299,11 +307,12 @@ _DATE_SUBTITLE = re.compile(
 
 def text_area_emu(doc: str) -> Tuple[int, int]:
     """``(width, height)`` of the page's text area in EMU, from the section properties."""
-    pg = re.search(r'<w:pgSz[^>]*w:w="(\d+)"[^>]*w:h="(\d+)"', doc)
+    pg = re.search(r"<w:pgSz\b[^>]*>", doc)
     mar = re.search(r"<w:pgMar[^>]*>", doc)
-    if not pg:
+    size = dict(re.findall(r'w:([wh])="(\d+)"', pg.group(0))) if pg else {}
+    if not {"w", "h"} <= size.keys():
         return 3962400, 6358890                      # A5 text area, the template default
-    w, h = int(pg.group(1)), int(pg.group(2))
+    w, h = int(size["w"]), int(size["h"])
     m = dict(re.findall(r'w:(left|right|top|bottom)="(\d+)"', mar.group(0)) if mar else [])
     w -= int(m.get("left", 0)) + int(m.get("right", 0))
     h -= int(m.get("top", 0)) + int(m.get("bottom", 0))
@@ -320,23 +329,24 @@ def add_cover(docx: str, image: str, out: Optional[str] = None,
               width_emu: Optional[int] = None) -> bool:
     """Insert ``image`` as a full-width cover page at the very front of ``docx``.
 
-    Sized to the page's text area and followed by a page break. Idempotent: a document
-    whose first paragraph already holds a drawing is left alone. Returns whether a cover
-    was added.
+    Sized to the page's text area and followed by a page break. Returns whether a
+    cover was added.
     """
     dims = png_dims(image)
     if not dims:
         raise SystemExit("cover must be a PNG (dimensions are read from IHDR): %s"
                          % image)
     iw, ih = dims
-    with zipfile.ZipFile(docx) as z:
-        names = z.namelist()
-        doc = z.read("word/document.xml").decode("utf-8")
-        rels = z.read("word/_rels/document.xml.rels").decode("utf-8")
-
-    first = re.search(r"<w:p\b.*?</w:p>", doc[body_start(doc):], re.S)
+    names, infos, baseline = docxpackage.read(docx)
+    doc = baseline["word/document.xml"].decode("utf-8")
+    opening = doc[body_start(doc):]
+    first = re.search(r"<w:p\b.*?</w:p>", opening, re.S)
     if first and "<w:drawing" in first.group(0):
-        return False                                 # already has a cover
+        # Recognize an existing cover while allowing an ordinary opening illustration.
+        if 'name="Cover"' in first.group(0) or re.match(
+            r'\s*<w:p>\s*<w:r>\s*<w:br w:type="page"\s*/>', opening[first.end():]
+        ):
+            return False
 
     area_w, area_h = text_area_emu(doc)
     cx = width_emu or area_w
@@ -344,12 +354,8 @@ def add_cover(docx: str, image: str, out: Optional[str] = None,
     if cy > area_h:                                  # too tall: fit the height instead
         cy, cx = area_h, int(round(area_h * iw / ih))
 
-    media_name = next_media_name(names, "png")
-    rid = "rId%d" % (max_rid(rels) + 1)
-    new_rels = rels.replace(
-        "</Relationships>",
-        '<Relationship Id="%s" Type="%s" Target="%s"/></Relationships>'
-        % (rid, IMG_REL_TYPE, media_name.split("word/", 1)[1]))
+    parts = dict(baseline)
+    rid = _add_png(parts, image)
 
     did = max_draw_id(doc) + 1
     at = body_start(doc)
@@ -358,28 +364,31 @@ def add_cover(docx: str, image: str, out: Optional[str] = None,
     new_doc = doc[:at] + block + doc[at:]
     ET.fromstring(new_doc)
 
-    with open(image, "rb") as fh:
-        img_bytes = fh.read()
-    _repackage_byte_for_byte(
-        docx, out or docx,
-        changed={"word/document.xml": new_doc.encode("utf-8"),
-                 "word/_rels/document.xml.rels": new_rels.encode("utf-8")},
-        new_entries={media_name: img_bytes})
+    parts["word/document.xml"] = new_doc.encode("utf-8")
+    docxpackage.write(out or docx, parts, names, infos, baseline=baseline)
     return True
 
 
 CONTENTS_BOOKMARK = "_contents_%03d"     # hidden (leading "_") in Word's bookmark list
 
 
+def contents_folio_markup(tab: int, page: str = "") -> tuple[str, str]:
+    """Return a right-aligned tab setting and the runs for a contents folio."""
+    return ('<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="%d"/></w:tabs>' % tab,
+            '<w:r><w:tab/></w:r><w:r><w:rPr><w:b/></w:rPr>'
+            '<w:t xml:space="preserve">%s</w:t></w:r>' % page)
+
+
 def add_contents(docx: str, out: Optional[str] = None, heading: str = "Contents",
-                 skip_titles: Sequence[str] = ()) -> int:
+                 skip_titles: Sequence[str] = (), *, page_slots: bool = True) -> int:
     """Insert a contents page listing every ``Heading1`` of ``docx``.
 
     Each entry is the chapter title plus the date from the ``Subtitle`` line beneath it,
     when there is one, set bold, linked to a bookmark placed on the chapter's heading, and
     followed by a dot leader to a page number at the right margin. The page numbers are
     left empty here: only Word's pagination knows them, and
-    :func:`rsarchive.contents.fill_pages` writes them in from a Word render.
+    :func:`rsarchive.contents.fill_pages` writes them in from a Word render. Set
+    ``page_slots=False`` for a linked contents list without page numbers or leaders.
 
     The section goes after a cover page, if present, and before the first chapter.
     Idempotent: a document that already has a ``heading`` section is left alone. Returns
@@ -420,10 +429,17 @@ def add_contents(docx: str, out: Optional[str] = None, heading: str = "Contents"
             # chapter one — the template's trailing empty paragraph and the lecture
             # block's own leading break — or they become a blank page after the cover.
             k = i
-            while k > 0 and not para_text(paras[k - 1].group(0)).strip():
+            while (k > 0 and not para_text(paras[k - 1].group(0)).strip()
+                   and "<w:drawing" not in paras[k - 1].group(0)):
                 k -= 1
             insert_before = paras[k].start()
-            leading_gap = k < i
+            # Pandoc opens the chapter's bookmark before its heading paragraph.
+            # Insert the contents outside that bookmark to keep existing links valid.
+            start = re.search(r'(?:<w:bookmarkStart\b[^>]*?/\s*>\s*)+\Z',
+                              doc[:insert_before])
+            if start:
+                insert_before = start.start()
+            leading_gap = any('w:type="page"' in item.group(0) for item in paras[k:i])
     if not entries or insert_before is None:
         return 0
 
@@ -433,17 +449,16 @@ def add_contents(docx: str, out: Optional[str] = None, heading: str = "Contents"
              '"preserve">%s</w:t></w:r></w:p>' % _xml_text_escape(heading)]
     edits: List[Tuple[int, str]] = []                  # (offset, xml) into the old doc
     next_id = max([int(x) for x in re.findall(r'\bw:id="(\d+)"', doc)] or [0]) + 1
+    tab_stop, page_slot = contents_folio_markup(tab) if page_slots else ("", "")
     for n, (title, date, i) in enumerate(entries, 1):
         name = CONTENTS_BOOKMARK % n
         text = "%s — %s" % (title, date) if date else title
         lines.append(
-            '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="%d"/></w:tabs>'
+            '<w:p><w:pPr>%s'
             '<w:spacing w:before="60" w:after="20"/></w:pPr>'
             '<w:hyperlink w:anchor="%s" w:history="1"><w:r><w:rPr><w:b/>'
             '<w:color w:val="000000"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r>'
-            '</w:hyperlink><w:r><w:tab/></w:r><w:r><w:rPr><w:b/></w:rPr>'
-            '<w:t xml:space="preserve"></w:t></w:r></w:p>'
-            % (tab, name, _xml_text_escape(text)))
+            '</w:hyperlink>%s</w:p>' % (tab_stop, name, _xml_text_escape(text), page_slot))
         if i + 1 < len(paras) and style_of(paras[i + 1].group(0)) == "LectureTheme":
             theme = para_text(paras[i + 1].group(0))
             lines.append('<w:p><w:pPr><w:spacing w:before="0" w:after="100"/></w:pPr>'
@@ -475,9 +490,10 @@ def add_contents(docx: str, out: Optional[str] = None, heading: str = "Contents"
 
 # The print product's lemniscate strip, already cropped to its middle band (the
 # rsarchive builder crops at draw time via a:srcRect; this asset is pre-cropped so the
-# drawing needs no source rectangle). PNG, because a .docx declares a Default content
-# type per extension and png is the one every one of these documents already has.
+# drawing needs no source rectangle).
 ORNAMENT_PNG = Path(__file__).resolve().parents[1] / "templates" / "ornament.png"
+if not ORNAMENT_PNG.is_file():                        # installed wheel
+    ORNAMENT_PNG = Path(__file__).with_name("ornament.png")
 ORNAMENT_WIDTH_EMU = 3961246          # matches docxbuild.build_ornament
 
 
@@ -494,8 +510,8 @@ def add_chapter_ornaments(docx: str, image: Optional[str] = None,
 
     The separator goes after the heading AND any ``Subtitle`` lines beneath it, which is
     where the print product puts it. Headings named in ``skip_titles`` are left alone —
-    a contents list is not a chapter. Idempotent: a heading block that already ends in a
-    drawing is passed over. Returns the number of ornaments inserted.
+    a contents list is not a chapter. Idempotent: a heading block that already ends in
+    a lemniscate is passed over. Returns the number of ornaments inserted.
     """
     image = image or str(ORNAMENT_PNG)
     dims = png_dims(image)
@@ -503,12 +519,10 @@ def add_chapter_ornaments(docx: str, image: Optional[str] = None,
         raise SystemExit("ornament must be a PNG (dimensions are read from IHDR): %s"
                          % image)
     w, h = dims
-    cx, cy = width_emu, int(round(width_emu * h / w))
-
-    with zipfile.ZipFile(docx) as z:
-        names = z.namelist()
-        doc = z.read("word/document.xml").decode("utf-8")
-        rels = z.read("word/_rels/document.xml.rels").decode("utf-8")
+    names, infos, baseline = docxpackage.read(docx)
+    doc = baseline["word/document.xml"].decode("utf-8")
+    cx = min(width_emu, text_area_emu(doc)[0])
+    cy = int(round(cx * h / w))
 
     paras = list(re.finditer(r"<w:p\b.*?</w:p>", doc, re.S))
 
@@ -527,18 +541,17 @@ def add_chapter_ornaments(docx: str, image: Optional[str] = None,
         j = i
         while j + 1 < len(paras) and style_of(paras[j + 1].group(0)) in ("Subtitle", "LectureTheme", "LectureDate"):
             j += 1
-        if j + 1 < len(paras) and "<w:drawing" in paras[j + 1].group(0):
+        if j + 1 < len(paras) and re.search(
+            r'<wp:docPr\b[^>]*\b(?:name|descr)="Lemniscate separator"',
+            paras[j + 1].group(0)
+        ):
             continue                                   # already ornamented
         points.append(paras[j].end())
     if not points:
         return 0
 
-    media_name = next_media_name(names, "png")
-    rid = "rId%d" % (max_rid(rels) + 1)
-    new_rels = rels.replace(
-        "</Relationships>",
-        '<Relationship Id="%s" Type="%s" Target="%s"/></Relationships>'
-        % (rid, IMG_REL_TYPE, media_name.split("word/", 1)[1]))
+    parts = dict(baseline)
+    rid = _add_png(parts, image)
 
     did = max_draw_id(doc) + 1
     new_doc = doc
@@ -549,15 +562,8 @@ def add_chapter_ornaments(docx: str, image: Optional[str] = None,
 
     ET.fromstring(new_doc)                             # well-formedness
 
-    out_path = out or docx
-    with open(image, "rb") as fh:
-        img_bytes = fh.read()
-    _repackage_byte_for_byte(
-        docx, out_path,
-        changed={"word/document.xml": new_doc.encode("utf-8"),
-                 "word/_rels/document.xml.rels": new_rels.encode("utf-8")},
-        new_entries={media_name: img_bytes},
-    )
+    parts["word/document.xml"] = new_doc.encode("utf-8")
+    docxpackage.write(out or docx, parts, names, infos, baseline=baseline)
     return len(points)
 
 

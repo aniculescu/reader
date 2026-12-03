@@ -328,6 +328,14 @@ def _type_of(name: str, defaults, overrides) -> Optional[str]:
     return overrides.get(name) or defaults.get(name.rpartition(".")[2].lower())
 
 
+def declare_content_type(parts: Parts, name: str, content_type: str) -> None:
+    """Declare a part's type without changing the type of any other part."""
+    defaults, overrides = _types(parts)
+    if _type_of(name, defaults, overrides) != content_type:
+        overrides[name] = content_type
+        parts[CT_PART] = _types_xml(defaults, overrides)
+
+
 def link(parts: Parts, source: str, target: str, rel_type: str) -> str:
     """Relate ``target`` from ``source`` (e.g. 'word/document.xml') with ``rel_type``
     (a full URI, or a short name like 'footer'); reuse an existing equal relationship.

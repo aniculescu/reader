@@ -39,8 +39,12 @@ from __future__ import annotations
 import html
 import os
 import re
+import shutil
+import subprocess
 import zipfile
-from typing import Dict, List, Optional, Tuple
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from xml.etree import ElementTree as ET
 
 from rsarchive import docxpackage
@@ -78,6 +82,79 @@ _VALIDATION_NS = (
 
 
 # ----------------------------------------------------------------------------- helpers
+
+def print_template() -> Path:
+    """Locate the Reader print template in a checkout or an installed wheel."""
+    template = Path(__file__).resolve().parents[1] / "templates" / "print-template.docx"
+    return template if template.is_file() else Path(__file__).with_name("print-template.docx")
+
+
+def markdown_command(sources: Sequence[str], output: str, template: Path, *,
+                     title: str = "", author: str = "", language: str = "") -> list[str]:
+    """Pandoc uses the Reader print template as its style and page-layout reference."""
+    cmd = ["pandoc", *sources, "--from", "markdown-smart", "--reference-doc", str(template.resolve()),
+           "--lua-filter", str(Path(__file__).with_name("docx_lists.lua")), "--fail-if-warnings"]
+    for key, value in (("title", title), ("author", author), ("lang", language)):
+        if value:
+            cmd.extend(("--metadata", f"{key}={value}"))
+    return [*cmd, "-o", output]
+
+
+def build_book(output: Path, build_content: Callable[[str], None], *,
+               baseline: Path | None = None, toc: bool = False, toc_pages: bool = False,
+               linked_contents: bool = False, cover: str | None = None,
+               ornaments: bool = False, log=print) -> None:
+    """Build and finish a candidate before replacing the requested output."""
+    output = output.absolute()
+    with TemporaryDirectory(prefix=".reader-docx-", dir=output.parent) as staging:
+        candidate = str(Path(staging) / output.name)
+        build_content(candidate)
+        if toc or cover or ornaments:
+            from rsarchive import illustrations
+
+            if ornaments:
+                log(f"Inserted {illustrations.add_chapter_ornaments(candidate)} chapter ornament(s).")
+            if toc:
+                count = illustrations.add_contents(candidate, page_slots=not linked_contents or toc_pages)
+                log(f"Inserted a contents page ({count} entries)." if count
+                    else "No contents page inserted.")
+            if cover:
+                added = illustrations.add_cover(candidate, cover)
+                log("Cover page added." if added else "Cover already present.")
+            if toc and toc_pages:
+                from rsarchive import contents
+
+                contents.fill_pages(candidate, log=log, linked=linked_contents)
+
+        docxpackage.verify(candidate, baseline=baseline)
+        os.replace(candidate, output)
+
+
+def markdown_book(master: Path, output: Path, *, appendices: Sequence[Path] = (),
+                  template: Path | None = None, title: str = "", author: str = "",
+                  language: str = "", toc: bool = False, cover: str | None = None,
+                  ornaments: bool = False, toc_pages: bool = False,
+                  runner=subprocess.run, log=print) -> None:
+    """Build a Reader DOCX from reviewed Markdown and its local resources."""
+    template = template or print_template()
+    for path in (master, *appendices, template):
+        if not path.is_file():
+            raise FileNotFoundError(path)
+    if runner is subprocess.run and shutil.which("pandoc") is None:
+        raise RuntimeError("pandoc is not installed (brew install pandoc)")
+    # Pandoc resolves resource paths against the master directory.
+    workdir = master.absolute().parent
+    sources = [p.absolute().as_posix() for p in (master, *appendices)]
+
+    def build(candidate: str) -> None:
+        cmd = markdown_command(sources, candidate, template, title=title,
+                               author=author, language=language)
+        log("$ " + " ".join(cmd))
+        runner(cmd, cwd=workdir, check=True)
+
+    build_book(output, build, toc=toc or toc_pages, toc_pages=toc_pages, linked_contents=True,
+               cover=cover, ornaments=ornaments, log=log)
+
 
 def xml_escape(s: str) -> str:
     """Escape the three XML metacharacters. Mirrors add_lecture.xml_escape exactly."""
