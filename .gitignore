@@ -43,6 +43,8 @@ sylva-sylvarum/
 /clippings.txt
 /lectures.json
 /temp_covers/
+# Generated or reconstructed diagrams and print art (the private overlay keeps them)
+/visual_assets/
 templates/epub/style.css
 
 # uv project environment
