@@ -8,6 +8,8 @@
 | `title-separator.jpg` | Title-page separator image. |
 | `epub/` | EPUB stylesheets (`style/*.css`) and the EPUB ornament. |
 
+The A5 print default uses a fixed 1-inch left margin and ½-inch right margin on every page. Builds using this layout should inherit the template’s margin settings on both odd and even pages.
+
 ## Changing the print template
 
 1. **Edit.** Open `templates/print-template.docx` in Word, straight from the repo. Change the styles or page setup, and save it in Word Document (`.docx`) format. Don't attach a template to it (Tools → Templates and Add-ins), because Word records your local path when you do.
