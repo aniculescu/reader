@@ -379,6 +379,29 @@ def contents_folio_markup(tab: int, page: str = "") -> tuple[str, str]:
             '<w:t xml:space="preserve">%s</w:t></w:r>' % page)
 
 
+_XMLNS = re.compile(r'\sxmlns:(\w+)="([^"]*)"')
+
+
+def _page_break_before(ppr: str, doc: str) -> str:
+    """Return the ``<w:pPr>…</w:pPr>`` fragment ``ppr`` with ``<w:pageBreakBefore/>``
+    set at its schema position. Prefixes resolve against ``doc``'s root declarations,
+    which stay there: the fragment is returned without any of its own."""
+    root = re.search(r"<w:document\b[^>]*>", doc)
+    spaces = dict(_XMLNS.findall(root.group(0))) if root else {}
+    spaces.setdefault("w", docxpackage.W)
+    declared = "".join(' xmlns:%s="%s"' % item for item in spaces.items())
+    element = ET.fromstring(ppr.replace("<w:pPr", "<w:pPr" + declared, 1))
+    docxpackage.put(element, "pageBreakBefore")
+    for prefix, uri in spaces.items():
+        try:
+            ET.register_namespace(prefix, uri)
+        except ValueError:                           # ElementTree reserves ns0, ns1, …
+            pass
+    xml = ET.tostring(element, encoding="unicode")
+    start = xml.index(">") + 1
+    return _XMLNS.sub("", xml[:start]) + xml[start:]
+
+
 def add_contents(docx: str, out: Optional[str] = None, heading: str = "Contents",
                  skip_titles: Sequence[str] = (), *, page_slots: bool = True) -> int:
     """Insert a contents page listing every ``Heading1`` of ``docx``.
@@ -447,9 +470,10 @@ def add_contents(docx: str, out: Optional[str] = None, heading: str = "Contents"
     tab = text_area_emu(doc)[0] // 635
     lines = ['<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space='
              '"preserve">%s</w:t></w:r></w:p>' % _xml_text_escape(heading)]
-    edits: List[Tuple[int, str]] = []                  # (offset, xml) into the old doc
+    edits: List[Tuple[int, int, str]] = []             # (start, end, xml) into the old doc
     next_id = max([int(x) for x in re.findall(r'\bw:id="(\d+)"', doc)] or [0]) + 1
     tab_stop, page_slot = contents_folio_markup(tab) if page_slots else ("", "")
+    lines_end = ""
     for n, (title, date, i) in enumerate(entries, 1):
         name = CONTENTS_BOOKMARK % n
         text = "%s — %s" % (title, date) if date else title
@@ -467,18 +491,26 @@ def add_contents(docx: str, out: Optional[str] = None, heading: str = "Contents"
         head = paras[i]
         ppr = re.search(r"</w:pPr>", head.group(0))
         open_end = head.start() + (ppr.end() if ppr else head.group(0).index(">") + 1)
-        edits.append((open_end, '<w:bookmarkStart w:id="%d" w:name="%s"/>'
+        edits.append((open_end, open_end, '<w:bookmarkStart w:id="%d" w:name="%s"/>'
                       % (next_id, name)))
-        edits.append((head.end() - len("</w:p>"), '<w:bookmarkEnd w:id="%d"/>' % next_id))
+        end = head.end() - len("</w:p>")
+        edits.append((end, end, '<w:bookmarkEnd w:id="%d"/>' % next_id))
+        if n == 1 and not leading_gap:
+            # Nothing already separates the list from chapter one. A break paragraph
+            # after a full contents page spills onto the next page and leaves it blank
+            # (GA 201's sixteen entries); the heading's own page break cannot.
+            if ppr:
+                ppr_start = head.start() + head.group(0).index("<w:pPr")
+                edits.append((ppr_start, open_end,
+                              _page_break_before(doc[ppr_start:open_end], doc)))
+            else:
+                lines_end = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
         next_id += 1
-    if not leading_gap:
-        # Nothing already separates the list from chapter one.
-        lines.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
-    edits.append((insert_before, "".join(lines)))
+    edits.append((insert_before, insert_before, "".join(lines) + lines_end))
 
     new_doc = doc
-    for at, xml in sorted(edits, key=lambda e: e[0], reverse=True):
-        new_doc = new_doc[:at] + xml + new_doc[at:]
+    for start, end, xml in sorted(edits, key=lambda e: e[0], reverse=True):
+        new_doc = new_doc[:start] + xml + new_doc[end:]
     ET.fromstring(new_doc)
     _repackage_byte_for_byte(
         docx, out or docx,

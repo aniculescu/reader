@@ -95,6 +95,15 @@ class AddContentsTest(ContentsTestBase):
         self.assertEqual(len(set(starts)), 3)
         self.assertEqual(sorted(starts), sorted(ends))
 
+    def test_page_break_before_takes_its_schema_place_once(self):
+        ppr = ('<w:pPr><w:pStyle w:val="Heading1"/><w:pageBreakBefore w:val="0"/>'
+               '<w:keepNext/><w:jc w:val="center"/></w:pPr>')
+        root = ('<w:document xmlns:w="%s" xmlns:w14="http://schemas.microsoft.com/'
+                'office/word/2010/wordml"><w:body/></w:document>' % docxpackage.W)
+        self.assertEqual(illustrations._page_break_before(ppr, root),
+                         '<w:pPr><w:pStyle w:val="Heading1" /><w:keepNext />'
+                         '<w:pageBreakBefore /><w:jc w:val="center" /></w:pPr>')
+
     def test_a_second_run_changes_nothing(self):
         illustrations.add_contents(self.docx)
         before = self.doc()

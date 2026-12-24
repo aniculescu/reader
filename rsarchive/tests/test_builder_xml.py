@@ -136,8 +136,12 @@ class LeadingBreakTest(unittest.TestCase):
             body = z.read("word/document.xml").decode()
         paras = re.findall(r"<w:p\b.*?</w:p>", body, re.S)
         first = next(i for i, p in enumerate(paras) if "First Lecture" in p and "Heading1" in p)
-        self.assertIn('w:type="page"', paras[first - 1])
+        # The heading breaks the page itself: a break paragraph after a full contents
+        # page would spill onto the next page and leave it blank.
+        self.assertRegex(paras[first], r"<w:pageBreakBefore\s*/>")
+        self.assertNotIn('w:type="page"', paras[first - 1])
         self.assertIn("Contents", paras[0])
+        self.assertEqual(docxpackage.problems({"word/document.xml": body.encode()}), [])
 
 
 class SharedTitleTest(unittest.TestCase):
