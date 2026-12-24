@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editorial correction review</title>
+  <style>
+    :root{color-scheme:light;--ink:#182b31;--muted:#607176;--line:#d6dedc;--paper:#f6f5f0;--card:#fffefa;--blue:#185b72;--green:#176549;--red:#9b3c35;--gold:#c9973e}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    header{background:#183e48;color:white;padding:32px max(24px,calc((100vw - 1100px)/2));border-bottom:5px solid var(--gold)}
+    header .eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:.75rem;color:#b9d3d8;font-weight:700;margin:0 0 5px}
+    h1{font:normal clamp(2rem,5vw,3.1rem)/1.12 Georgia,serif;margin:0 0 12px}header p{max-width:740px;margin:0;color:#d8e7e7}
+    main{max-width:1150px;margin:auto;padding:28px 24px 80px}.topline{display:flex;gap:20px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:20px}
+    .summary{font-weight:700;font-size:1.1rem}.subtle{color:var(--muted);font-size:.88rem}.progress{height:9px;background:#e0e7e4;border-radius:99px;overflow:hidden;margin:10px 0 0;width:min(500px,80vw)}.progress span{display:block;background:var(--green);height:100%;transition:width .25s}
+    .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:15px;background:#ebefec;border:1px solid var(--line);border-radius:12px;margin-bottom:20px}
+    input[type=search]{border:1px solid #b9c7c5;border-radius:8px;padding:10px 12px;font:inherit;min-width:220px;flex:1;background:white;color:var(--ink)}
+    button,.export{border:1px solid #aebfbb;background:#fff;color:var(--ink);border-radius:8px;padding:9px 13px;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+    button:hover,.export:hover{border-color:var(--blue);background:#edf5f6}button:focus-visible,.export:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #71b5c6;outline-offset:2px}
+    .filter[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}.export{background:#fdf4df;border-color:#c9ae71}
+    .items{display:grid;gap:18px}.card{background:var(--card);border:1px solid var(--line);border-left:5px solid #b5c3c0;border-radius:12px;box-shadow:0 3px 14px #183e480c;padding:22px 24px}
+    .card.approved{border-left-color:var(--green)}.card.rejected{border-left-color:var(--red)}.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;flex-wrap:wrap}
+    .id{font-weight:800;letter-spacing:.035em;color:var(--blue)}.meta{color:var(--muted);font-size:.9rem;margin-top:3px}.status{border-radius:100px;padding:4px 11px;font-size:.78rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;background:#e9edec;color:#536463}.status.approved{background:#dff0e6;color:var(--green)}.status.rejected{background:#f9e5e2;color:var(--red)}
+    h2{font:normal 1.35rem/1.25 Georgia,serif;margin:16px 0 7px}.rationale{margin:0 0 18px}.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:15px 0}.box{border:1px solid var(--line);border-radius:9px;padding:13px 15px;background:#f8f9f6}.box.proposed{background:#eef7f3;border-color:#bbd8c8}.label{display:block;text-transform:uppercase;letter-spacing:.1em;font-size:.7rem;font-weight:800;color:var(--muted);margin-bottom:8px}.quote{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:Georgia,serif;font-size:1rem;line-height:1.55}.source{background:#f4f0e6;border:1px solid #dfd5c0;border-radius:9px;padding:13px 15px;margin:15px 0}.source .quote{font-size:.94rem}
+    .review{border-top:1px solid var(--line);margin-top:18px;padding-top:17px}.review label{display:block;font-weight:700;margin-bottom:7px}.review textarea{display:block;width:100%;min-height:74px;resize:vertical;border:1px solid #b9c7c5;border-radius:8px;background:white;color:var(--ink);padding:10px 12px;font:inherit}.actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:11px}.actions .approve{background:#e4f3e9;color:#145d40;border-color:#a9d4b9}.actions .reject{background:#fbe9e7;color:#913c36;border-color:#e4bcb6}.actions .approve:hover{background:#cce9d7}.actions .reject:hover{background:#f7d4cf}.saved{font-size:.83rem;color:var(--muted);margin-left:auto}
+    .empty{padding:50px 20px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}.error{background:#fff0ed;border:1px solid #e2b9b2;border-radius:9px;padding:12px;color:#812b27;margin-bottom:16px}footer{margin-top:28px;color:var(--muted);font-size:.86rem}
+    @media(max-width:670px){.comparison{grid-template-columns:1fr}.card{padding:18px}.toolbar{align-items:stretch}.toolbar input{min-width:100%}.saved{width:100%;margin-left:0}}
+  </style>
+</head>
+<body>
+  <header><p class="eyebrow">Editorial decision ledger</p><h1 id="page-title">Correction review</h1><p id="description">Review each source-backed proposal. Your comments and decisions save locally as you submit them.</p></header>
+  <main>
+    <div id="error" role="alert" hidden></div>
+    <div class="topline"><div><div id="summary" class="summary">Loading review…</div><div class="progress" aria-label="Review progress"><span id="progress-fill"></span></div><div id="progress-caption" class="subtle"></div></div><a class="export" href="/api/export" download="editorial-decisions.json">Export decisions JSON</a></div>
+    <div class="toolbar" role="group" aria-label="Find and filter corrections"><input id="search" type="search" placeholder="Search IDs, chapters, wording…" aria-label="Search corrections"><button class="filter" data-filter="all" aria-pressed="true">All</button><button class="filter" data-filter="pending" aria-pressed="false">Pending</button><button class="filter" data-filter="approved" aria-pressed="false">Approved</button><button class="filter" data-filter="rejected" aria-pressed="false">Rejected</button></div>
+    <div id="items" class="items" aria-live="polite"></div>
+    <footer>Decisions are stored on this computer in an append-only record. You can change a decision at any time; the latest saved decision is the active one. Draft comments are saved when you choose a decision or press “Save comment.”</footer>
+  </main>
+  <script>
+    const state={items:[],decisions:{},drafts:{},filter:'all',query:''};
+    const $=id=>document.getElementById(id);
+    function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
+    function fail(message){const box=$('error');box.hidden=false;box.className='error';box.textContent=message}
+    function statusOf(id){return state.decisions[id]?.status||'pending'}
+    function render(){
+      const reviewed=state.items.filter(item=>statusOf(item.id)!=='pending').length;
+      $('summary').textContent=`${reviewed} of ${state.items.length} decisions recorded`;
+      $('progress-fill').style.width=state.items.length?`${100*reviewed/state.items.length}%`:'0%';
+      $('progress-caption').textContent=`${state.items.length-reviewed} pending · ${state.items.filter(i=>statusOf(i.id)==='approved').length} approved · ${state.items.filter(i=>statusOf(i.id)==='rejected').length} rejected`;
+      document.querySelectorAll('.filter').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.filter===state.filter)));
+      const target=$('items');target.replaceChildren();
+      let shown=0;
+      for(const item of state.items){
+        const status=statusOf(item.id);
+        if(state.filter!=='all'&&status!==state.filter)continue;
+        const haystack=[item.id,item.title,item.category,item.locus,item.german,item.current,item.proposed,item.rationale].join(' ').toLocaleLowerCase();
+        if(state.query&&!haystack.includes(state.query))continue;
+        shown++;
+        const card=el('article',`card ${status}`);card.setAttribute('aria-labelledby',`heading-${item.id}`);
+        const head=el('div','card-head');const left=el('div');left.append(el('div','id',item.id),el('div','meta',`${item.category} · ${item.locus}`));head.append(left,el('span',`status ${status}`,status));card.append(head);
+        const heading=el('h2','',item.title);heading.id=`heading-${item.id}`;card.append(heading,el('p','rationale',item.rationale));
+        const comparison=el('div','comparison');
+        for(const [label,value,kind] of [['Current English',item.current,'current'],['Proposed treatment',item.proposed,'proposed']]){const box=el('div',`box ${kind}`);box.append(el('span','label',label),el('p','quote',value));comparison.append(box)}
+        card.append(comparison);
+        if(item.german){const source=el('div','source');source.append(el('span','label','German source'),el('p','quote',item.german));card.append(source)}
+        const review=el('div','review');const label=el('label','','Your comment');label.htmlFor=`comment-${item.id}`;const input=el('textarea');input.id=`comment-${item.id}`;input.placeholder='Reason, alternative wording, or question (optional)';input.value=state.drafts[item.id]??state.decisions[item.id]?.comment??'';input.addEventListener('input',()=>state.drafts[item.id]=input.value);review.append(label,input);
+        const actions=el('div','actions');
+        for(const [caption,next,cls] of [['Approve','approved','approve'],['Reject','rejected','reject'],['Set pending','pending',''],['Save comment',status,'']]){const button=el('button',cls,caption);button.type='button';button.addEventListener('click',()=>save(item.id,next,input.value,card));actions.append(button)}
+        const saved=el('span','saved',state.decisions[item.id]?.saved_at?`Saved ${new Date(state.decisions[item.id].saved_at).toLocaleString()}`:'No decision saved');actions.append(saved);review.append(actions);card.append(review);target.append(card);
+      }
+      if(!shown)target.append(el('div','empty','No corrections match this view.'));
+    }
+    async function save(id,status,comment,card){
+      const buttons=[...card.querySelectorAll('button')];buttons.forEach(button=>button.disabled=true);
+      try{
+        const response=await fetch('/api/decision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,status,comment})});
+        const value=await response.json();if(!response.ok)throw Error(value.error||'Save failed');
+        state.decisions[id]=value;delete state.drafts[id];$('error').hidden=true;render();
+      }catch(error){buttons.forEach(button=>button.disabled=false);fail(`Could not save ${id}: ${error.message}`)}
+    }
+    document.querySelectorAll('.filter').forEach(button=>button.addEventListener('click',()=>{state.filter=button.dataset.filter;render()}));
+    $('search').addEventListener('input',event=>{state.query=event.target.value.trim().toLocaleLowerCase();render()});
+    (async()=>{try{const response=await fetch('/api/items');if(!response.ok)throw Error(`HTTP ${response.status}`);const data=await response.json();state.items=data.items;state.decisions=data.decisions||{};document.title=data.title||'Editorial correction review';$('page-title').textContent=data.title||'Correction review';if(data.description)$('description').textContent=data.description;render()}catch(error){fail(`Could not load corrections: ${error.message}`)}})();
+  </script>
+</body>
+</html>

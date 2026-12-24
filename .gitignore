@@ -2,6 +2,7 @@ node_modules/
 .DS_Store
 lectureData.txt
 *.html
+!scripts/editorial_review.html
 rsarchive_tafeln/
 *.csv
 !rsarchive/catalog/lectures.csv
