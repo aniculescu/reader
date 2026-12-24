@@ -24,6 +24,7 @@ Subcommands
   remove        remove a whole lecture block (by exact Heading1 title)
   docx-check    list the defects Word rejects in .docx packages
   word-pdf      render a .docx to PDF with Microsoft Word (on a copy)
+  apparatus-docx  add detailed contents and native footnotes to a finished .docx
   contents-pages  fill a contents page's page numbers from Word's render
   pdf-link-check  verify internal links and destinations in a rendered PDF
   catalog       the canonical SQLite catalog: init/import/subjects/refs/export/dump
@@ -587,6 +588,27 @@ def cmd_contents_pages(args) -> int:
     return 0
 
 
+def cmd_apparatus_docx(args) -> int:
+    from rsarchive import docxapparatus
+
+    exact = []
+    for spec in args.replace:
+        if "|" not in spec:
+            print("apparatus-docx: --replace requires OLD|NEW", file=sys.stderr)
+            return 2
+        exact.append(tuple(spec.split("|", 1)))
+    try:
+        report = docxapparatus.apply(
+            args.docx, args.apparatus, args.out, report_path=args.report,
+            replacements=exact, source_note=args.source_note, overwrite=args.overwrite)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"apparatus-docx: {exc}", file=sys.stderr)
+        return 2
+    print("Applied %d contents summaries and %d notes (%d inline, %d collected)." %
+          (report.summaries, report.notes, report.anchored, report.collected))
+    return 0
+
+
 def cmd_docx_check(args) -> int:
     from rsarchive import docxpackage
 
@@ -752,6 +774,21 @@ def build_parser() -> argparse.ArgumentParser:
     wp.add_argument("--work-dir", help="parent folder for WordExchange and retained PDF proofs")
     wp.add_argument("--timeout", type=int, default=600, help="seconds (default 600)")
     wp.set_defaults(func=cmd_word_pdf)
+
+    # apparatus-docx
+    ad = sub.add_parser(
+        "apparatus-docx",
+        help="apply translated contents and native footnotes to a finished Reader DOCX")
+    ad.add_argument("docx", help="finished baseline DOCX (never modified)")
+    ad.add_argument("--apparatus", required=True, help="translated apparatus Markdown")
+    ad.add_argument("--out", required=True, help="separate enriched DOCX")
+    ad.add_argument("--report", help="write a JSON placement and provenance report")
+    ad.add_argument("--source-note", default="",
+                    help="italic source statement appended to the detailed contents")
+    ad.add_argument("--replace", action="append", default=[], metavar="OLD|NEW",
+                    help="audited exact text correction (repeatable; OLD must occur once)")
+    ad.add_argument("--overwrite", action="store_true", help="replace an existing output")
+    ad.set_defaults(func=cmd_apparatus_docx)
 
     # contents-pages
     cp = sub.add_parser("contents-pages",

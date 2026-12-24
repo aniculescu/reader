@@ -10,6 +10,7 @@ Read `docs/agent-notes.md` and `rsarchive/README.md`. Use the Python 3.12 uv env
 - Build with `uv run rsarchive docx` and `templates/print-template.docx`.
 - Use `rsarchive.docxpackage` for every package write; do not merge ZIP packages or create WordprocessingML children with unordered generic insertion.
 - Preserve a hand-reviewed export through a versioned edit chain rather than rebuilding it from raw sources.
+- Apply detailed contents and native footnotes to an approved existing export with `uv run --extra edition rsarchive apparatus-docx`; write a separate output and retain its JSON placement report. Use exact `--replace` only for a correction already supported by the evidence hierarchy and recorded in the private ledger.
 - Never drive Microsoft Word through `active document`; use `rsarchive word-pdf`.
 
 ## Verification
@@ -19,6 +20,7 @@ Read `docs/agent-notes.md` and `rsarchive/README.md`. Use the Python 3.12 uv env
 3. Run the documented DOCX schema validation.
 4. Render a copy with `uv run rsarchive word-pdf FILE`.
 5. Inspect contents, page numbers, footnotes, images, styles, margins, and clipping.
+6. For a linked static contents page, run `contents-pages --linked` from the first Word proof, render again, and run `contents-pages --check --linked` against the final proof.
 
 Completion requires the candidate, verification evidence, and a note identifying its
 source master and template revision.

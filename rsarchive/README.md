@@ -155,6 +155,26 @@ uv run --extra edition rsarchive contents-pages linked.docx --linked \
     --pdf first-word-proof.pdf --out edition.docx
 ```
 
+### Apply an apparatus to a finished DOCX
+
+When a styled or illustrated Reader DOCX is already the approved baseline, enrich a
+separate copy instead of rebuilding it. `apparatus-docx` pairs translated contents with
+lectures by date, routes notes by German page windows, inserts native Word footnotes, and
+writes a placement report. A catchword is anchored inline only when it has one safe
+location; ambiguous notes are referenced from an `Editorial notes` paragraph at the end
+of the correct lecture.
+
+```sh
+uv run --extra edition rsarchive apparatus-docx baseline.docx \
+    --apparatus private-apparatus.md --out edition.docx \
+    --report private-placement-report.json \
+    --source-note "Editorial source statement"
+```
+
+The source DOCX is never modified. Use repeatable `--replace 'OLD|NEW'` only for audited,
+ledgered corrections whose source text occurs exactly once. Then render with Word and
+run `contents-pages --linked` because detailed summaries can change every folio.
+
 ### Emit / append `lectures.json`
 
 ```sh
@@ -251,6 +271,7 @@ All modules live in `rsarchive/`; import siblings as `from rsarchive.X import ..
 | `images.py` | bs4 | Discover and download sketches (`{ga}-{NN}.webp`) and blackboard photos (`{ga}-T{NN}.webp`). |
 | `metadata.py` | stdlib | Read / append / merge `lectures.json` (merge key = `url`) and compute cross-references. |
 | `apparatus.py` | stdlib | Fold a volume's translated contents and editorial notes into the built book. |
+| `docxapparatus.py` | lxml (edition extra) | Apply translated detailed contents and native Word footnotes conservatively to a finished DOCX, preserving the baseline and reporting every note placement. |
 | `cycles.py` | bs4 | Resolve a published lecture cycle (compilation) to its member lectures, with GA and city from the catalog. |
 | `compilation.py` | stdlib | Build a book from a published compilation index. |
 | `docxpackage.py` | stdlib | Building packages Word accepts. `add`/`put` insert WordprocessingML children at their `wml.xsd` position (use them instead of `SubElement`/`append`); `adopt` brings a part from another package with its relationships, reached parts and content types (never merge packages wholesale); `write`/`repackage`/`verify` refuse output with defects the write introduced. |

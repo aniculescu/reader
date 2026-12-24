@@ -49,7 +49,7 @@ class ParserTest(unittest.TestCase):
     def test_every_subcommand_is_registered(self):
         self.assertEqual(subcommands(), ["docx", "json", "images", "tafel-pdf", "illustrate", "tafel-notes",
                                          "ornament", "remove", "docx-check", "word-pdf",
-                                         "contents-pages", "pdf-link-check", "catalog"])
+                                         "apparatus-docx", "contents-pages", "pdf-link-check", "catalog"])
 
     def test_docstring_lists_the_registered_subcommands(self):
         section = cli.__doc__.split("Subcommands\n-----------\n", 1)[1].split("\n\n", 1)[0]

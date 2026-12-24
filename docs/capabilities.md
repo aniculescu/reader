@@ -12,8 +12,8 @@ those tools without duplicating them.
 | `steiner-research-concordance` | Catalog research, related lectures, editions, translators and cross-references | `rsarchive.catalog`, `catalog.db`, `lectures.json` |
 | `steiner-translation-editorial` | Translation, source alignment, correction adjudication and completeness audits | Project guidance, private volume audits, dictionary |
 | `anthroposophical-lexicon` | Dictionary lookup, candidate terms, examples, review and releases | `.private/dictionary/`, dictionary plans |
-| `scholarly-edition-builder` | Annotated editions, apparatus, source-critical notes and compilations | `rsarchive.apparatus`, `rsarchive.compilation`, edition scripts |
-| `docx-book-production` | Styled Word editions and structural verification | `rsarchive docx`, `ocrbook build --format docx`, `docx-check`, `word-pdf`, templates |
+| `scholarly-edition-builder` | Annotated editions, apparatus, source-critical notes and compilations, including finished-DOCX enrichment | `rsarchive.apparatus`, `rsarchive.docxapparatus`, `rsarchive.compilation`, edition scripts |
+| `docx-book-production` | Styled Word editions, finished-DOCX apparatus application, and structural verification | `rsarchive docx`, `rsarchive apparatus-docx`, `ocrbook build --format docx`, `docx-check`, `word-pdf`, templates |
 | `epub-book-production` | Kindle-friendly EPUB 3 editions | `rsarchive.epub`, `scripts/docx_epub.py`, EPUB templates |
 | `print-publication-preflight` | Print PDF rendering and publication-readiness checks | `word-pdf`, `contents-pages`, `pdf-link-check`, print template |
 | `esoteric-cover-production` | A5, KDP and Scribe cover variants | [Manifest-driven cover template](cover-production.md), `temp_covers/GA-NNN/`, EPUB cover discovery |
