@@ -61,6 +61,7 @@ The owner works in Word alongside these sessions. A script once took `active doc
 - Find the target by index: loop `repeat with i from 1 to (count of documents)`, put `name of document i` and `(path of document i) as text` into variables, compare those, and remember the index. Then `save as (document hit) file name … file format format PDF` and `close (document hit) saving no`. Use an HFS text path for the PDF (`(POSIX file pdfPath) as text`).
 - Don't compare a document reference with `missing value`; it misfires. Don't inline `(path of d as text)` inside an `if`.
 - `before` is reserved and can't be a variable name.
+- Current Word dictionaries also make `current date`, `waitFor`, and Standard Additions' `do shell script` fail while the render script is compiled. Launch the uniquely named proof copy from Python with `/usr/bin/open -g -a /Applications/Microsoft Word.app`, then keep AppleScript limited to locating, saving, and closing that copy.
 - Listing documents right after `open` can fail with "doesn't understand count". Wait and retry.
 
 ## rsarchive.org

@@ -253,6 +253,8 @@ class WordPdfTest(ContentsTestBase):
         self.assertNotEqual(pdf, second)
         self.assertEqual(os.listdir(os.path.join(self.dir, "WordExchange")), [])
         self.assertNotIn("active document", wordpdf._SCRIPT)
+        self.assertNotIn("current date", wordpdf._SCRIPT)
+        self.assertNotIn("do shell script", wordpdf._SCRIPT)
         self.assertTrue(str(pdf).endswith("book.pdf") and os.path.exists(pdf))
 
     def test_word_uses_heading_bookmarks_for_body_links_in_the_proof_copy(self):

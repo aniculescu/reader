@@ -60,40 +60,35 @@ on run argv
   set pdfPath to (POSIX file (item 2 of argv)) as text
   set docName to item 3 of argv
   set docLocation to (POSIX file docPath) as text
-  set waitFor to (item 4 of argv) as integer
-  set openDeadline to (current date) + waitFor
-  with timeout of waitFor seconds
-    tell application "Microsoft Word"
-      set openBefore to count of documents
-    end tell
-    -- Launch Services gives Word access to the copy just as Finder would.
-    do shell script "/usr/bin/open -g -b com.microsoft.Word " & quoted form of docPath
-    tell application "Microsoft Word"
-      set hit to 0
-      repeat while (current date) < openDeadline
-        try
-          repeat with i from 1 to (count of documents)
-            set n to name of document i
-            set p to (path of document i) as text
-            if n is docName and (p & ":" & n is docLocation or p & n is docLocation) then set hit to i
-          end repeat
-        end try
-        if hit is not 0 then exit repeat
-        delay 1
-      end repeat
-      if hit is 0 then error "Word did not open " & docName
+  set maxAttempts to (item 4 of argv) as integer
+  tell application "Microsoft Word"
+    set openBefore to count of documents
+  end tell
+  tell application "Microsoft Word"
+    set hit to 0
+    repeat with attempt from 1 to maxAttempts
       try
-        save as (document hit) file name pdfPath file format format PDF without add to recent files
-      on error messageText number errorCode
-        try
-          close (document hit) saving no
-        end try
-        error messageText number errorCode
+        repeat with i from 1 to (count of documents)
+          set n to name of document i
+          set p to (path of document i) as text
+          if n is docName and (p & ":" & n is docLocation or p & n is docLocation) then set hit to i
+        end repeat
       end try
-      close (document hit) saving no
-      return openBefore
-    end tell
-  end timeout
+      if hit is not 0 then exit repeat
+      delay 1
+    end repeat
+    if hit is 0 then error "Word did not open " & docName
+    try
+      save as (document hit) file name pdfPath file format format PDF without add to recent files
+    on error messageText number errorCode
+      try
+        close (document hit) saving no
+      end try
+      error messageText number errorCode
+    end try
+    close (document hit) saving no
+    return openBefore
+  end tell
 end run
 '''
 
@@ -152,7 +147,7 @@ def _copy_for_word(src: Path, copy: Path) -> None:
 
 
 def word_pdf(docx, out=None, work_dir=None, timeout: int = 600,
-             runner: Callable = subprocess.run) -> Path:
+             runner: Callable = subprocess.run, launcher: Callable | None = None) -> Path:
     """Render ``docx`` with Word and return the PDF's path.
 
     The PDF is ``out`` when given, otherwise it stays in this run's work folder, next to
@@ -173,6 +168,18 @@ def word_pdf(docx, out=None, work_dir=None, timeout: int = 600,
     access_hint = f"If Word asks for file access, grant access to {exchange} and retry."
     try:
         _copy_for_word(src, copy)
+        # Launch Services gives Word access to the proof copy just as Finder would.
+        # Keep this outside AppleScript: current Word dictionaries make Standard
+        # Additions' ``do shell script`` fail at compile time.
+        if launcher is None and runner is subprocess.run:
+            launcher = subprocess.run
+        if launcher is not None:
+            opened = launcher(
+                ["/usr/bin/open", "-g", "-a", str(WORD_APP), str(copy)],
+                capture_output=True, text=True)
+            if opened.returncode != 0:
+                detail = (opened.stderr or opened.stdout or "Launch Services failed").strip()
+                raise RuntimeError(f"Word could not open the proof copy: {detail}")
         try:
             result = runner(
                 ["osascript", "-", str(copy), str(rendered), copy.name, str(timeout)],
