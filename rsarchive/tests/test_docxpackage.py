@@ -73,6 +73,26 @@ def kids(el):
 
 
 class ConstructionTest(unittest.TestCase):
+    def test_missing_mc_ignorable_prefix_is_rejected(self):
+        mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+        styles = ('<w:styles xmlns:w="%s" xmlns:mc="%s" '
+                  'mc:Ignorable="w14"><w:style w:type="paragraph" '
+                  'w:styleId="Normal"/></w:styles>' % (W_NS, mc)).encode()
+        defects = dp.problems({"word/styles.xml": styles})
+        self.assertTrue(any("mc:Ignorable names undefined prefix(es): w14" in d
+                            for d in defects), defects)
+        valid = styles.replace(b'xmlns:mc=', ('xmlns:w14="%s" xmlns:mc=' % W14).encode())
+        self.assertEqual(dp.problems({"word/styles.xml": valid}), [])
+
+    def test_mc_ignorable_prefix_must_be_in_scope(self):
+        mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xml = ('<w:styles xmlns:w="%s" xmlns:mc="%s">'
+               '<w:style xmlns:w14="%s" w:type="paragraph" w:styleId="A"/>'
+               '<w:style w:type="paragraph" w:styleId="B" mc:Ignorable="w14"/>'
+               '</w:styles>' % (W_NS, mc, W14)).encode()
+        self.assertTrue(any("mc:Ignorable names undefined prefix(es): w14" in d
+                            for d in dp.problems({"word/styles.xml": xml})))
+
     def test_add_puts_properties_in_schema_order(self):
         ppr = ET.Element(q("pPr"))
         dp.add(ppr, "jc", val="left")

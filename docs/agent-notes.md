@@ -30,6 +30,13 @@ So:
 2. Schema-validate with the docx skill's `validate.py` under Python 3.12 (`uv run --python 3.12 --with lxml --with defusedxml …`).
 3. Open it in **Microsoft Word**, not LibreOffice, with `uv run rsarchive word-pdf FILE`, which renders a copy to PDF. LibreOffice renders files that Word refuses (child order, orphaned parts, missing relationships), so a good LibreOffice render proves nothing.
 
+The GA 10 A5 export (2026-12) showed another failure mode: `ElementTree` serialized
+`styles.xml` without namespace declarations still named in `mc:Ignorable`. Word
+reported “Styles 1” as unreadable even though the XML parsed and LibreOffice
+rendered it. `docx-check` now rejects undefined `mc:Ignorable` prefixes. Preserve
+the part's namespace map when rewriting styles or other markup-compatibility parts,
+and run an Open XML SDK validator after a package edit as well as the checks above.
+
 **Check completeness against the source, word for word.** Block or paragraph counts hide losses. The GA 90a build (2026-11) passed every package check, yet 619 words across 33 lectures were missing until its text was compared with the 81 source pages.
 
 **The normal template.** `templates/print-template.docx` is the versioned source of the print layout. Edit it in Word straight from the repo. Then regenerate `templates/print-template.styles.md` (`rsarchive/templatesummary.py`) and run `rsarchive/tests/test_template.py`, which fails on a stale summary, a package defect, local paths or an attached template. Commit both files together. Never re-attach a Word user template, because Word records a local path when you do. The layout `rsarchive/docxbuild.py` produces:

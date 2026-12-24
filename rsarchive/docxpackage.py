@@ -34,6 +34,7 @@ So generate correctly:
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import posixpath
 import re
@@ -457,6 +458,38 @@ def _order_problems(name: str, data: bytes) -> List[str]:
     return out
 
 
+def _ignorable_prefix_problems(name: str, data: bytes) -> List[str]:
+    """Catch unbound prefixes in mc:Ignorable before Word offers to repair a part.
+
+    ElementTree drops unused ``xmlns:`` declarations when it serializes XML, but
+    ``mc:Ignorable`` still names those prefixes as plain text. A normal XML parse
+    succeeds; Word reports the affected part as unreadable.
+    """
+    out: List[str] = []
+    scopes: List[Dict[str, str]] = []
+    pending: Dict[str, str] = {}
+    try:
+        for event, value in ET.iterparse(io.BytesIO(data), events=("start-ns", "start", "end")):
+            if event == "start-ns":
+                prefix, uri = value
+                pending[prefix or ""] = uri
+            elif event == "start":
+                scope = dict(scopes[-1]) if scopes else {}
+                scope.update(pending)
+                pending.clear()
+                scopes.append(scope)
+                ignorable = value.get("{%s}Ignorable" % MC, "")
+                missing = sorted(set(ignorable.split()) - scope.keys())
+                if missing:
+                    out.append("%s: <%s> mc:Ignorable names undefined prefix(es): %s" %
+                               (name, _show(value.tag), ", ".join(missing)))
+            else:
+                scopes.pop()
+    except ET.ParseError:
+        pass  # _order_problems reports malformed XML without duplicating it here.
+    return out
+
+
 def _package_problems(parts: Parts) -> List[str]:
     out: List[str] = []
     rels: Dict[str, List[Dict[str, str]]] = {}
@@ -543,6 +576,7 @@ def problems(parts: Parts, only: Optional[Iterable[str]] = None) -> List[str]:
     for n in names:
         if n.endswith(".xml") and W.encode() in parts[n]:
             out += _order_problems(n, parts[n])
+            out += _ignorable_prefix_problems(n, parts[n])
     if CT_PART in parts and ROOT_RELS in parts:
         out += _package_problems(parts)
     return out
