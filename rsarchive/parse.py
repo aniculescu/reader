@@ -573,6 +573,32 @@ def _complete_title(title: str, page_html: str) -> str:
     return title + word.group(0) if word else title
 
 
+_ORDINAL_TITLE = re.compile(r"(?i)^(?:lecture\s+[\w-]+|[\w-]+\s+lecture)\.?$")
+
+
+def _page_theme(title: str, page_html: str) -> str:
+    """The page heading's own title, when the index names the lecture by number alone.
+
+    GA 210's index lists "First Lecture" … "Fourteenth Lecture" while each SOL page is
+    headed "1. New Year's Reflection" and so on: that heading is the lecture's theme,
+    printed under the Heading1. A heading that is itself only a number ("First Lecture",
+    "Lecture IV.") gives none, and an index title that names the lecture keeps the page
+    heading out, as :func:`_complete_title` does (GA 221).
+    """
+    if not _ORDINAL_TITLE.match(title or ""):
+        return ""
+    content = _CONTENT_OPEN.search(page_html)
+    m = re.search(r"<h3\b[^>]*>(.*?)</h3>", page_html[content.end():] if content else "", re.S)
+    if not m:
+        return ""
+    heading = re.sub(r"^\d+\.\s*", "", _plain(m.group(1))).strip()
+    if heading.lower().startswith(title.lower()):          # "Lecture I: The Mission"
+        heading = heading[len(title):].lstrip(" .:–—-").strip()
+    if not heading or _ORDINAL_TITLE.match(heading) or heading.lower() == title.lower():
+        return ""
+    return heading
+
+
 def extract_lecture(entry: "IndexEntry", page_html: str) -> Lecture:
     """Compose a full :class:`Lecture` from an ``IndexEntry`` and the page HTML.
 
@@ -600,4 +626,5 @@ def extract_lecture(entry: "IndexEntry", page_html: str) -> Lecture:
         positions=Positions(),
         body=blocks,
         footnotes=footnotes,
+        thematic_title=_page_theme(_attr(entry, "title"), page_html),
     )

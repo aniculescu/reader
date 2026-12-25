@@ -341,6 +341,28 @@ class TestTitleCompletion(unittest.TestCase):
             self.assertEqual(self.title(index_title, heading), index_title)
 
 
+class TestPageTheme(TestTitleCompletion):
+    """GA 210's index names each lecture by number; the page heading gives its theme."""
+
+    def theme(self, index_title, heading):
+        from rsarchive.parse import _page_theme
+        return _page_theme(index_title, self.page(heading))
+
+    def test_a_numbered_lecture_takes_the_page_heading(self):
+        self.assertEqual(self.theme("First Lecture", "1. New Year&#8217;s Reflection"),
+                         "New Year\u2019s Reflection")
+        self.assertEqual(self.theme("Lecture I", "Lecture I: The Mission of Folk Souls"),
+                         "The Mission of Folk Souls")
+
+    def test_no_theme_from_a_bare_number_or_a_named_index_title(self):
+        for index_title, heading in (("First Lecture", "First Lecture"),
+                                     ("Lecture IV", "Lecture IV."),
+                                     ("Fourth Lecture", "4. Fourth Lecture"),
+                                     ("The Night Person and the Day Perso",
+                                      "3. The Night Person and the Day Person. In Pure Thought")):
+            self.assertEqual(self.theme(index_title, heading), "", heading)
+
+
 class TestUnclosedParagraphs(ParseTestBase):
     """GA 212's SOL pages leave some paragraphs unclosed, or close them with a mangled
     "p>", and type one marker as "[ 42]". Each paragraph must stay its own block."""
