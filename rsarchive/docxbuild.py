@@ -185,8 +185,13 @@ def build_pagebreak() -> str:
             '<w:r><w:br w:type="page"/></w:r></w:p>')
 
 
-def build_heading(title: str) -> str:
-    return ('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
+def build_heading(title: str, page_break: bool = False) -> str:
+    """A Heading1 paragraph. ``page_break`` starts it on a new page through the
+    paragraph's own ``pageBreakBefore``, which never leaves a blank page behind: a
+    break paragraph after a lecture that ends at the foot of a page spills onto the next
+    page alone (GA 210's twelfth lecture, 2026-12)."""
+    brk = "<w:pageBreakBefore/>" if page_break else ""
+    return (f'<w:p><w:pPr><w:pStyle w:val="Heading1"/>{brk}</w:pPr>'
             f'<w:r><w:t xml:space="preserve">{xml_escape(title)}</w:t></w:r></w:p>')
 
 
@@ -457,7 +462,7 @@ def build_lecture_block(lecture: Lecture, docpr_id: int, pic_id: int,
               for sk in lecture.images.sketches if sk.local_path}
 
     pos = lecture.positions
-    xs = [build_pagebreak(), build_heading(lecture.title)]
+    xs = [build_heading(lecture.title, page_break=True)]
     if lecture.thematic_title and lecture.thematic_title != lecture.title:
         theme_style = "LectureTheme" if "LectureTheme" in template_styles else "Subtitle"
         xs.append(f'<w:p><w:pPr><w:pStyle w:val="{theme_style}"/></w:pPr>'
@@ -525,6 +530,7 @@ def _validate_fragment(fragment: str) -> None:
 _PARA_RE = re.compile(r"<w:p\b[^>]*/>|<w:p\b.*?</w:p>", re.S)
 
 
+_HEAD_BREAK_RE = re.compile(r'(?<=<w:pStyle w:val="Heading1"/>)<w:pageBreakBefore\s*/>')
 _KEEP_RE = re.compile(r"<w:t[^>]*>[^<]*\S|<w:drawing|<w:pict|<w:object|<w:sectPr"
                       r"|<w:bookmark|<w:fldChar|<w:instrText")
 
@@ -533,7 +539,8 @@ def drop_leading_break(doc: str) -> str:
     """Remove the blank paragraphs and page break that open the body, if that is all
     that comes before the first content.
 
-    Every lecture block opens with a page break, and the template keeps one empty
+    Every lecture heading opens a new page (``pageBreakBefore``; documents built
+    before 2026-12 have a break paragraph instead), and the template keeps one empty
     paragraph. As the first content of a book built without a contents page or cover,
     the two push chapter one to page 2 and leave page 1 blank (GA-105, 2026-11). Removed,
     chapter one is the first paragraph; a contents page or cover added later brings its
@@ -545,7 +552,14 @@ def drop_leading_break(doc: str) -> str:
         return doc
     for m in _PARA_RE.finditer(doc, body.end()):
         p = m.group(0)
-        if _PARA_RE.sub("", doc[body.end():m.start()]).strip() or _KEEP_RE.search(p):
+        if _PARA_RE.sub("", doc[body.end():m.start()]).strip():
+            return doc                           # something real comes first
+        if _HEAD_BREAK_RE.search(p):
+            # Chapter one breaks the page itself: drop the blanks before it and the
+            # break, so it opens page 1. A contents page or cover added later puts its
+            # own break back (illustrations.add_contents sets pageBreakBefore again).
+            return doc[:body.end()] + _HEAD_BREAK_RE.sub("", p, count=1) + doc[m.end():]
+        if _KEEP_RE.search(p):
             return doc                           # something real comes first
         if 'w:type="page"' in p:
             if p.count("<w:br") != 1:

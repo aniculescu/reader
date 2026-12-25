@@ -51,6 +51,7 @@ class FragmentTest(unittest.TestCase):
 
     def test_lecture_opening(self):
         for fragment in (docxbuild.build_pagebreak(), docxbuild.build_heading("Lecture 1"),
+                         docxbuild.build_heading("Lecture 2", page_break=True),
                          docxbuild.build_subtitle1_ga(1, 15, "170", "The Riddle of Humanity"),
                          docxbuild.build_subtitle_line2("29 July 1916", "Dornach"),
                          docxbuild.build_ornament(900000001, 900000002)):
@@ -108,7 +109,21 @@ class LeadingBreakTest(unittest.TestCase):
     """A book built without a contents page or cover must not open on a blank page."""
 
     BLANK = '<w:p w14:paraId="0B61D76E"><w:pPr><w:jc w:val="left"/></w:pPr></w:p>'
-    CHAPTER = docxbuild.build_pagebreak() + docxbuild.build_heading("First Lecture")
+    CHAPTER = docxbuild.build_heading("First Lecture", page_break=True)
+    OLD_CHAPTER = docxbuild.build_pagebreak() + docxbuild.build_heading("First Lecture")
+
+    def test_a_heading_breaks_its_own_page(self):
+        self.assertIn('<w:pStyle w:val="Heading1"/><w:pageBreakBefore/></w:pPr>', self.CHAPTER)
+        self.assertNotIn('w:type="page"', self.CHAPTER)
+
+    def test_an_older_break_paragraph_still_goes(self):
+        doc = docxbuild.drop_leading_break(DOC_HEAD + self.BLANK + self.OLD_CHAPTER + DOC_TAIL)
+        self.assertEqual(self.body(doc), docxbuild.build_heading("First Lecture"))
+
+    def test_only_chapter_one_loses_its_break(self):
+        second = docxbuild.build_heading("Second Lecture", page_break=True)
+        doc = docxbuild.drop_leading_break(DOC_HEAD + self.BLANK + self.CHAPTER + second + DOC_TAIL)
+        self.assertEqual(self.body(doc), docxbuild.build_heading("First Lecture") + second)
 
     def body(self, doc):
         return doc[doc.index("<w:body>") + len("<w:body>"):doc.index("<w:sectPr")]
