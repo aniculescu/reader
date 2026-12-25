@@ -43,9 +43,13 @@ and run an Open XML SDK validator after a package edit as well as the checks abo
 - New GA lecture documents use this template by default. Lecture openings follow the centered GA 183 and GA 105 layout: 24 pt Heading1, optional LectureTheme from the source contents, a 10 pt Subtitle position line ("The Nth of K lectures in GA-n: *Title*."), a 12 pt LectureDate line in SubtleEmphasis ("September 28, 1903 in Berlin"), then the lemniscate ornament.
 - Contents: one bold entry per lecture with its date (`--toc`), linked to a bookmark on the lecture's heading, with a dot leader to the page number at the right margin.
 - Page numbers come from Word's own render: `--toc-pages` at build time, or `contents-pages FILE` afterwards. It re-renders until the numbers stop changing.
-- Without `--toc` or `--cover`, chapter one is the first paragraph, on page 1: the builder drops the template's blank paragraph and the first page break (`drop_leading_break`). A contents page or cover added later brings its own break. The contents page gives chapter one's heading `pageBreakBefore` rather than appending a break paragraph: after a full page of entries (GA 201's sixteen) that paragraph spills onto page 2 and leaves it blank but for its folio. A blank-page check must therefore treat a page holding only a page number as empty.
+- Every lecture's Heading1 carries `pageBreakBefore`; no separate break paragraph precedes it. A break paragraph spills onto the next page when the previous lecture fills its last page exactly and leaves a page blank but for its folio (GA 201's full contents page; GA 210's Twelfth Lecture). A blank-page check must therefore treat a page holding only a page number as empty.
+- Without `--toc` or `--cover`, chapter one is the first paragraph, on page 1: the builder drops the template's blank paragraph and chapter one's `pageBreakBefore` (`drop_leading_break`). A contents page or cover added later restores the break.
+- Lectures are in date order. `--volume-order` keeps the GA index's order instead, for volumes whose printed editions put lectures out of date order (GA 210 ends with Mannheim, 19 January, and Wrocław, 1 February).
 - Tables: `TableGrid` tables, full text width, header row bold and repeated.
 - Template merges can overwrite the ornament (`media/image1.png`) with a book's own image1. Check it.
+
+**Diagram captions.** A sketch with German labels gets an English caption directly beneath it (`AGENTS.md`). Add it with a per-volume script in the private overlay, as for GA 201 and GA 210: keep the drawing with its caption (`keepNext`), set the caption in 10 pt italic, take the wording from the edition's own text and check it against the German, and record the terms in the dictionary. In the word-for-word check afterwards, the caption words should be the only additions.
 
 **Edit chains for a finished edition.** A hand-reviewed export is never regenerated from scratch. Each correction is its own script that:
 - rebuilds from its own one-time backup;
@@ -80,6 +84,7 @@ The owner works in Word alongside these sessions. A script once took `active doc
 - On a lecture page, everything inside `div.contentBegins` is the lecture's own content. The parser keeps all of it there: short numbered paragraphs, tables, `<figcaption>` legends, `<h4>` labels such as "From the Q&A section", and paragraphs whose opening `<p>` the source lost. The chrome filters (the 40-character rule, the boilerplate pattern) apply only outside it.
 - The source has defects of its own, e.g. a paragraph replaced by "[Error: DeepL copy failed]". Report them; don't paper over them.
 - Some SOL pages leave a `<p>` unclosed or close it with a mangled `p>` (GA 212: eight pairs of paragraphs ran together). Inside `div.contentBegins` the parser ends such a paragraph at the next `<p>`, as HTML does. Check paragraph-number continuity as well as word counts: the merged pairs lost no words.
+- When the index gives only an ordinal title ("First Lecture", "Lecture IV") and the page's `<h3>` adds a theme, the builder uses that heading as the LectureTheme (GA 210 SOL).
 - Lectures of one cycle can share an index title (GA 221 prints three "Moral Motivations and Physical Effectiveness in Human Beings"). The builder and the sketch embedder tell them apart by the date line, so don't make titles unique by hand. An index title cut off mid-word ("…the Day Perso") is completed from the page's `<h3>`; otherwise the index title stands.
 - SOL names some volumes' boards `images/Tafel_{N}.webp` (GA 221) instead of `{ga}-T{NN}`. They are Tafeln too, saved as `{ga}-T{NN}`.
 - Newer SOL pages place the blackboard drawings (`{ga}-T{NN}`) inline in the text. They are still downloaded and not embedded, and the docx marks each position with an italic `[illustration: …]` line under the lecture's ⟦TEMP-TAFEL⟧ note.
@@ -88,6 +93,20 @@ The owner works in Word alongside these sessions. A script once took `active doc
 - One GA can use the same sketch name for two drawings: GA 183's `/GA183/images/183-01.webp` and `/GA183/English/SOL/images/183-01.webp` differ. A relative `src` resolves beside the lecture page, and edition-level sketches are cached in `rsarchive_tafeln/GA{n}/<edition path>/`.
 - Essays live under `/Articles/GA{n}/`, not `/Lectures/`. `docx --url` looks an essay up in that contents page, whose table gives No., Title, Date and Journal (rows without `<tr>`). An essay page has no `div.contentBegins`: its text is in `div.English` under an `<h3>`, with the German in `div.German`. An essay gets no "Nth of K lectures" line, and its date line names the journal ("January 14, 1893 in Die Zukunft 2, 16").
 - Fetch politely (the toolkit's `fetch.polite`). Cache pages you will read more than once.
+
+## Registering a volume in the catalog
+
+Every GA volume added to the project goes into `catalog.db` in every respect except its text:
+1. Build with `docx --ga N … --catalog` (optionally `--catalog PATH`; only with `--ga`). This records:
+   - the volume row, with blank title, date range and places filled in, marked curated;
+   - every translation's lecture rows from the GA index: titles, dates, cities, translator, and order within that translation;
+   - each translation as a `ga_volume` cycle;
+   - the built edition's sketches and boards, by relative path;
+   - references found in the text. The text is read in memory; lecture bodies and footnotes are never stored.
+
+   Registering again changes nothing. Values already stored win over incoming ones, so correct a wrong stored value directly.
+2. When the export is final, link it with `volume_index.attach_document(conn, ga, "exports", FILENAME, "docx", "complete", SHA256)`. Leave the status `proposed` until the owner reviews it. These rows stay out of the public dump.
+3. Regenerate the public snapshot with `uv run rsarchive catalog dump`. Check that only the volume's rows changed and that the snapshot holds no lecture text and no local paths.
 
 ## Scanned books (ocrbook)
 

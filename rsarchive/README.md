@@ -81,6 +81,16 @@ python -m rsarchive.cli docx \
     --cycle-num 1 --cycle-count 9 --cycle-ga 228 --cycle-title "The Anthroposophical Movement"
 ```
 
+A new GA volume is also registered in the catalog (metadata, every translation's
+lecture rows, edition cycles, boards and references; never the text). `--volume-order` keeps
+the GA index's lecture order instead of date order:
+
+```sh
+uv run rsarchive docx --out "exports/(GA-210) Old and New Initiation Methods.docx" \
+    --ga 210 --edition GA210 --cycle-ga 210 --cycle-title "…" \
+    --toc --ornaments --volume-order --catalog
+```
+
 Mix a GA and an explicit URL, also emit JSON, place before an existing heading, and embed
 sketches / download blackboard photos:
 
@@ -282,7 +292,7 @@ All modules live in `rsarchive/`; import siblings as `from rsarchive.X import ..
 | `edit.py` | stdlib | Remove a lecture block by exact Heading1 title (edition swaps). |
 | `templatesummary.py` | stdlib | Readable, diffable summary of a `.docx` template (page setup, styles in points and cm, footers, fonts, settings, media), committed as `templates/print-template.styles.md` next to the template. See `templates/README.md`. |
 | `epub.py` | stdlib | Kindle-friendly EPUB 3 from `Lecture`s, styled by `templates/epub/style/`. `scripts/docx_epub.py` builds one from a finished edition `.docx`. |
-| `catalog/` | stdlib (+ `anthropic` for tagging) | The SQLite catalog: lectures, volumes, cycles, subjects, references and clippings, with importers, review tools and exports. See `catalog/DESIGN.md`. |
+| `catalog/` | stdlib (+ `anthropic` for tagging) | The SQLite catalog: lectures, volumes, cycles, subjects, references and clippings, with importers, review tools and exports. `catalog/register.py` records a newly built GA volume (`docx --catalog`) without its text. See `catalog/DESIGN.md`. |
 | `cli.py` | — | `argparse` entry point for every subcommand above. |
 
 ### Ported edge cases (do not regress)
@@ -303,7 +313,8 @@ All modules live in `rsarchive/`; import siblings as `from rsarchive.X import ..
 - **Idempotency.** Skip a lecture whose escaped `Heading1` title is already in
   `document.xml`; skip a sketch if a `<w:drawing` already precedes the anchor; skip a tafel
   note if the `⟦TEMP-TAFEL⟧` marker already follows the heading.
-- **Ordering** in a doc = chronological ascending (`Lecture.sort_key()`; unknown dates last).
+- **Ordering** in a doc = chronological ascending (`Lecture.sort_key()`; unknown dates last),
+  unless `--volume-order`, `--book` or a compilation keeps the source order.
 - **Byte-for-byte repackage.** Preserve every zip entry's `date_time` / `compress_type` /
   `external_attr` / `internal_attr` / `create_system`; substitute only changed parts;
   validate all generated XML with `ElementTree.fromstring` before writing. Every write

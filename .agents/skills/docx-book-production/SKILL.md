@@ -12,6 +12,8 @@ Read `docs/agent-notes.md` and `rsarchive/README.md`. Use the Python 3.12 uv env
 - Preserve a hand-reviewed export through a versioned edit chain rather than rebuilding it from raw sources.
 - Apply detailed contents and native footnotes to an approved existing export with `uv run --extra edition rsarchive apparatus-docx`; write a separate output and retain its JSON placement report. Use exact `--replace` only for a correction already supported by the evidence hierarchy and recorded in the private ledger.
 - Never drive Microsoft Word through `active document`; use `rsarchive word-pdf`.
+- Register every new GA volume in the catalog: build with `docx --ga N … --catalog`, link the final export with `volume_index.attach_document` (library `exports`), then regenerate `dump.sql`. See "Registering a volume in the catalog" in `docs/agent-notes.md`. The catalog never stores lecture text.
+- Caption every sketch that carries German text with an English caption directly beneath it.
 
 ## Verification
 
