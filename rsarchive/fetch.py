@@ -69,6 +69,8 @@ class IndexEntry:
     # edition, a link elsewhere marks a cross-GA compilation, and no link at all
     # marks a single translation. "" when the cell has no link.
     book_url: str = ""
+    book_name: str = ""          # the book cell's link text alone ("" without a link)
+    translator: str = ""         # the book cell's <small> credit, e.g. "Johanna Collis"
     cycle_title: str = ""        # GA volume/cycle title (from <h2>, via format_book_title)
     cycle_url: str = ""          # GA index base url
     date_iso: str = ""           # from href /YYYYMMDD.../ -> "1923-09-08" ("" if none)
@@ -353,7 +355,14 @@ def parse_ga_index(ga: str, html: str, base_url: str) -> list[IndexEntry]:
         lecture_url = urljoin(base_url, href)
         lecture_title = link.get_text(strip=True)
 
+        # The cell stacks the book link over a <small> translator credit, which
+        # get_text() runs together ("…InitiationJohanna Collis"); keep both apart.
+        credit = cells[2].find("small")
+        translator = credit.get_text(" ", strip=True) if credit else ""
         raw_book = cells[2].get_text(strip=True)
+        credit_text = credit.get_text(strip=True) if credit else ""
+        if credit_text and raw_book.endswith(credit_text):
+            raw_book = raw_book[:-len(credit_text)].strip()
         if raw_book.lower() == "single translation":
             book_title = "Single Translation"
         elif raw_book:
@@ -365,6 +374,7 @@ def parse_ga_index(ga: str, html: str, base_url: str) -> list[IndexEntry]:
         # Single translations have no link at all.
         book_link = cells[2].find("a", href=True)
         book_url = urljoin(base_url, book_link["href"]) if book_link else ""
+        book_name = book_link.get_text(" ", strip=True) if book_link else ""
 
         entries.append(IndexEntry(
             ga=ga,
@@ -372,6 +382,8 @@ def parse_ga_index(ga: str, html: str, base_url: str) -> list[IndexEntry]:
             title=lecture_title,
             book_title=book_title,
             book_url=book_url,
+            book_name=book_name,
+            translator=translator,
             cycle_title=cycle_title,
             cycle_url=base_url,
             date_iso=_iso_from_href(href),
@@ -383,6 +395,19 @@ def parse_ga_index(ga: str, html: str, base_url: str) -> list[IndexEntry]:
         entry.position = i
         entry.count = total
     return entries
+
+
+def borrow_cities(rows: list[IndexEntry], chosen: list[IndexEntry]) -> None:
+    """Give each ``chosen`` row the index left without a city the city of the other
+    editions' rows of the same date, when they agree: they are the same lecture."""
+    cities: dict = {}
+    for row in rows:
+        if row.city:
+            cities.setdefault(row.date_iso, set()).add(row.city)
+    for row in chosen:
+        known = cities.get(row.date_iso, set())
+        if not row.city and len(known) == 1:
+            row.city = next(iter(known))
 
 
 # ------------------------------------------------------------------------- resolution

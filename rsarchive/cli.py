@@ -199,17 +199,9 @@ def _resolve_entries(args) -> list:
                        ", ".join(sorted({epub._edition_name(e.book_url) for e in rows}))))
             # The index numbers its rows across every edition; a lecture's standing is
             # its rank within the chosen one ("the 60th of 81", not "the 63rd of 86").
-            # A row the index left without a city takes it from the other editions'
-            # rows of the same date, when they agree: they are the same lecture.
-            cities: dict = {}
-            for row in rows:
-                if row.city:
-                    cities.setdefault(row.date_iso, set()).add(row.city)
             for i, row in enumerate(chosen, 1):
                 row.position, row.count = i, len(chosen)
-                known = cities.get(row.date_iso, set())
-                if not row.city and len(known) == 1:
-                    row.city = next(iter(known))
+            fetch.borrow_cities(rows, chosen)
             rows = chosen
         entries.extend(rows)
     for url in args.url:
@@ -359,6 +351,14 @@ def cmd_docx(args) -> int:
 
     from rsarchive import docxbuild, metadata
 
+    if args.catalog is not None and (not args.ga or args.url or args.book or args.index):
+        print("docx: --catalog registers GA volumes: use it with --ga alone.",
+              file=sys.stderr)
+        return 2
+    if args.volume_order and not args.ga:
+        print("docx: --volume-order applies to --ga builds.", file=sys.stderr)
+        return 2
+
     # A compilation supplies its own order and framing; --ga/--url take the CLI's
     # framing flags and the usual chronological sort.
     compiled = _resolve_compilation(args)
@@ -406,7 +406,8 @@ def cmd_docx(args) -> int:
     def build(candidate: str) -> None:
         docxbuild.add_lectures(args.template, candidate, lectures,
                               place=args.place, before_title=args.before_title,
-                              preserve_order=compiled is not None or bool(args.book))
+                              preserve_order=(compiled is not None or bool(args.book)
+                                              or args.volume_order))
         if do_images or args.embed_sketches:
             from rsarchive import illustrations
 
@@ -423,7 +424,33 @@ def cmd_docx(args) -> int:
         metadata.upsert_many(args.json, lectures, include_body=not args.no_body)
         metadata.rebuild_cross_refs(args.json)
         print(f"Upserted {len(lectures)} record(s) into {args.json}.")
+    if args.catalog is not None:
+        _register_in_catalog(args, lectures)
     return 0
+
+
+def _register_in_catalog(args, lectures: list) -> None:
+    """Record each built GA volume in catalog.db, without the lecture text."""
+    from rsarchive import fetch
+    from rsarchive.catalog import db as _db
+    from rsarchive.catalog import register
+
+    conn = _db.connect(args.catalog or _db.DEFAULT_DB_PATH)
+    try:
+        for ga in args.ga:
+            rows = fetch.resolve_ga(ga, timeout=args.timeout)
+            token = fetch._normalize_ga(ga).lstrip("0") or "0"
+            built = [lec for lec in lectures
+                     if (fetch._normalize_ga(lec.ga).lstrip("0") or "0") == token]
+            title = args.cycle_title or _clean_cycle_title(
+                rows[0].cycle_title if rows else "", ga)
+            rep = register.register_volume(conn, ga, built, rows, title=title)
+            print("Catalog: GA-%(ga)s — %(lectures)d lecture rows (%(new_lectures)d new), "
+                  "%(built)d built, %(cycles)d edition order(s), %(tafeln)d board(s), "
+                  "%(new_refs)d new reference(s); lecture text stored: %(with_text)d."
+                  % rep)
+    finally:
+        conn.close()
 
 
 # --------------------------------------------------------------------------- json cmd
@@ -656,6 +683,13 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--json", help="also upsert JSON records into this lectures.json")
     d.add_argument("--no-body", action="store_true",
                    help="with --json, store metadata-only records")
+    d.add_argument("--catalog", nargs="?", const="", default=None, metavar="DB",
+                   help="with --ga, register the volume in catalog.db (default path, or "
+                        "DB): every translation's lectures and order, positions, "
+                        "sketches, boards and references, never the lecture text")
+    d.add_argument("--volume-order", action="store_true",
+                   help="with --ga, keep the edition's printed order instead of sorting "
+                        "by date (GA 210 prints its two public lectures last)")
     d.add_argument("--place", choices=["end", "top"], default="end")
     d.add_argument("--before-title", help="insert before this existing Heading1")
     d.add_argument("--out-images", help="download tafeln/sketches into this dir")
