@@ -5,10 +5,9 @@ The **canonical data store** for the rsarchive toolkit: a SQLite database
 regenerated from it. This document is the *binding contract*: implement to these
 module paths, signatures, and formats exactly so independent implementers don't drift.
 
-**Current contract: schema v3** — themes with perspectives, a review state on tags and
-refs, refs that point at lectures *or* volumes/books *or* compilations, a curated
-flag, and the Jekyll site export. The v3 additions are described in place below and
-summarised in "Schema v3" and "Review status — what publishes".
+**Current contract: schema v4** — v3's themes, perspectives, review state and
+references, plus private volume-level themes and local document references. The
+v3 additions remain described below under "Schema v3".
 
 Parent package: `rsarchive/` (a working
 Python 3.12 package — `models.py`, `fetch.py`, `parse.py`, `metadata.py`, `cli.py`;
@@ -26,9 +25,10 @@ the full `rsarchive/tests` suite must stay green under Python 3.9 and 3.12). Thi
 * **Canonical store = `catalog.db`.** Versioned in git via two committed text files:
   `schema.sql` (DDL, already written) and `dump.sql` (a `sqlite3` `.iterdump()`
   snapshot of schema + data). `catalog.db` itself is a build artifact (gitignore it).
-  The snapshot leaves out lecture texts (`lectures.body_json` / `footnotes_json`):
-  they are the publishers' translations and the repo is public. They stay in
-  `catalog.db`; a catalog restored from `dump.sql` gets them back through `ingest`.
+  The snapshot leaves out lecture texts (`lectures.body_json` / `footnotes_json`),
+  private document links (`volume_documents`), and volume-specific theme decisions
+  (`volume_subjects`). The repo is public; those rows stay in the ignored local
+  `catalog.db` and the private volume manifest.
 * **Idempotent everywhere.** `init` re-runs safely (all DDL is `IF NOT EXISTS`).
   Imports upsert by natural key (`volumes.ga`, `lectures.url`). Ref extraction dedupes
   via `ux_refs_dedupe`. Exports are pure functions of the DB — regenerable byte-stably.
@@ -55,7 +55,7 @@ the full `rsarchive/tests` suite must stay green under Python 3.9 and 3.12). Thi
 | File | Responsibility |
 |------|----------------|
 | `__init__.py` | Package marker; re-export `connect`, `init_db`, `DEFAULT_DB_PATH`, `SCHEMA_VERSION`. stdlib-only import. |
-| `schema.sql` | Full DDL, v3 (see "Schema v3"). Loaded verbatim by `db.apply_schema`. |
+| `schema.sql` | Full DDL, v4 (see "Schema v4: explored volumes"). Loaded verbatim by `db.apply_schema`. |
 | `subjects_seed.py` | `SUBJECTS` (hierarchical), `SEQUENCES`, `PERSPECTIVES`, `WRITTEN_WORKS`, `WORK_ALIASES`, `iter_subjects()`, `flatten()`. |
 | `db.py` | Connection, init, the single safe upgrade path (`migrate`), dump/restore, schema-version meta. |
 | `mapping.py` | `lectures` row ⇄ `models.Lecture` conversion. |
@@ -70,6 +70,8 @@ the full `rsarchive/tests` suite must stay green under Python 3.9 and 3.12). Thi
 | `tagging.py` | LLM theme/perspective proposals, LLM ref resolution, review CSV round-trip. |
 | `tags_review.py` | CLI handlers for `catalog tags` and `refs --llm-resolve`. |
 | `sequences.py` | Named ordered study orders (`create_sequence`, `set_items`, …). |
+| `volume_index.py` | Attach local DOCX/EPUB editions and proposed subjects to GA volumes without storing text. |
+| `register.py` | `register_volume`: record a newly built GA volume (`docx --catalog`): volume row, every translation's lecture rows from the GA index, edition cycles, boards and references, never the text. Idempotent; stored values win. |
 | `export.py` | lectures.json, graph.json, jekyll/, and the Jekyll site export. |
 | `cli.py` | `rsarchive catalog init|migrate|import|subjects|refs|tags|curated|aliases|ingest|export|dump|…`. |
 | `dump.sql` | **Generated** committed data snapshot (`db.write_dump`), without lecture texts. |
@@ -80,6 +82,23 @@ module. Use `:memory:` DBs and tiny fixture strings; do not hit the network; LLM
 use a fake client (the `anthropic` package is never required).
 
 ---
+
+## Schema v4: explored volumes
+
+`volume_documents` links a GA volume to a DOCX, EPUB, or DOTX in a named local
+library. The `(ga, library, relative_path)` key allows several editions per volume
+and a single compilation to be linked to several GAs. Store its SHA-256, format,
+coverage role (`complete`, `selection`, `contents`, or `working`), and review status.
+The path is relative to the library root; the catalog never stores the document text.
+
+`volume_subjects` records a subject, optional perspective, brief approach note,
+source evidence, and review status for a whole GA volume. A proposed volume theme
+does not make its component lectures approved. `volume_index.py` inserts records
+idempotently and refuses to overwrite a changed document or editorial decision.
+
+Both tables contain private local or volume-specific data. `db.dump_sql()` and
+`write_dump()` omit their rows by default, including when exporting the public
+`dump.sql`. A private manifest and the ignored `catalog.db` retain the actual rows.
 
 ## Schema v3
 

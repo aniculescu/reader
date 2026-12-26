@@ -541,6 +541,22 @@ class TestCommittedDumpLeavesOutLectureTexts(unittest.TestCase):
     def test_with_content_keeps_them(self):
         self.assertIn("LECTURE TEXT", self.db.dump_sql(self.conn, with_content=True))
 
+    def test_private_volume_records_stay_in_local_db(self):
+        self.conn.execute("INSERT INTO subjects(name, slug) VALUES ('Consciousness Soul', 'consciousness-soul')")
+        subject_id = self.conn.execute("SELECT id FROM subjects WHERE slug='consciousness-soul'").fetchone()[0]
+        self.conn.execute(
+            "INSERT INTO volume_documents(ga,library,relative_path,format,role,sha256) "
+            "VALUES ('228','Reading','PRIVATE-BOOK.docx','docx','complete','abc')")
+        self.conn.execute(
+            "INSERT INTO volume_subjects(ga,subject_id,approach_note,evidence) "
+            "VALUES ('228',?,'PRIVATE THEME NOTE','title page')", (subject_id,))
+        self.conn.commit()
+        public = self.db.dump_sql(self.conn)
+        self.assertNotIn('PRIVATE-BOOK.docx', public)
+        self.assertNotIn('PRIVATE THEME NOTE', public)
+        self.assertIn('PRIVATE-BOOK.docx', self.db.dump_sql(self.conn, with_private=True))
+        self.assertEqual(1, self.conn.execute('SELECT count(*) FROM volume_documents').fetchone()[0])
+
 
 class TestFtsGracefulDegrade(unittest.TestCase):
     def test_schema_without_fts_still_functional(self):

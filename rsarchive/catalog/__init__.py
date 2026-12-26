@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Any
 # generation; test_catalog_cli asserts they agree). NOT rsarchive.models.SCHEMA_VERSION,
 # which versions the lectures.json record shape. Available eagerly (no import side
 # effects) so schema-version checks stay cheap.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # Names re-exported lazily from sibling modules. Mapping: attribute -> submodule.
 _LAZY_EXPORTS = {

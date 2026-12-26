@@ -36,7 +36,8 @@ from typing import Any, List, Optional, Sequence
 #       to_ga / origin / relation / status; volumes + cycles gain `curated`. Upgrading
 #       from < 3 runs :func:`apply_v3_data_fixes` once (LLM tags -> proposed, ref
 #       target_type/relation backfill, curated volumes, title_de artifact cleanup).
-SCHEMA_VERSION = 3
+#   4 — private volume-to-document references and volume-level subject assignments.
+SCHEMA_VERSION = 4
 _HERE = Path(__file__).resolve().parent
 SCHEMA_PATH = _HERE / "schema.sql"
 
@@ -438,14 +439,18 @@ def migrate(conn: sqlite3.Connection) -> int:
 #: not catalog data, and the repo is public: the committed snapshot leaves them out.
 #: They stay in catalog.db; ``ingest`` fetches them again for a restored catalog.
 CONTENT_COLUMNS = ("body_json", "footnotes_json")
+PRIVATE_TABLES = ("volume_documents", "volume_subjects")
 
 
-def dump_sql(conn: sqlite3.Connection, *, with_content: bool = False) -> str:
+def dump_sql(conn: sqlite3.Connection, *, with_content: bool = False,
+             with_private: bool = False) -> str:
     """Return a deterministic schema+data text snapshot from ``iterdump`` (plus a
     trailing newline). This is what :func:`write_dump` commits as ``dump.sql``.
 
     Lecture texts (:data:`CONTENT_COLUMNS`) are written as empty unless
-    ``with_content``; ``conn`` itself is never modified (a copy is blanked).
+    ``with_content``. Local document paths and volume-specific editorial decisions
+    in :data:`PRIVATE_TABLES` are omitted unless ``with_private``. ``conn`` itself
+    is never modified; redaction happens in a temporary copy.
 
     Two adjustments over a bare ``'\\n'.join(iterdump())`` keep the dump reloadable:
       * a leading ``PRAGMA foreign_keys=OFF;`` (as SQLite's own ``.dump`` emits) —
@@ -456,10 +461,16 @@ def dump_sql(conn: sqlite3.Connection, *, with_content: bool = False) -> str:
         rows carry no rowid; a trailing ``'rebuild'`` re-derives the index from
         ``lectures`` (keyed by ``lectures.id``) once everything is loaded.
     """
-    if not with_content and _has_lectures(conn):
+    private_present = any(_has_table(conn, table) for table in PRIVATE_TABLES)
+    if (not with_content and _has_lectures(conn)) or (not with_private and private_present):
         copy = sqlite3.connect(":memory:")
         conn.backup(copy)
-        copy.execute("UPDATE lectures SET %s" % ", ".join("%s = '[]'" % c for c in CONTENT_COLUMNS))
+        if not with_content and _has_lectures(copy):
+            copy.execute("UPDATE lectures SET %s" % ", ".join("%s = '[]'" % c for c in CONTENT_COLUMNS))
+        if not with_private:
+            for table in PRIVATE_TABLES:
+                if _has_table(copy, table):
+                    copy.execute("DELETE FROM %s" % table)
         copy.commit()
         conn = copy
     stmts = [s for s in conn.iterdump()
@@ -475,6 +486,12 @@ def _has_lectures(conn: sqlite3.Connection) -> bool:
     return set(CONTENT_COLUMNS) <= cols
 
 
+def _has_table(conn: sqlite3.Connection, table: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+    ).fetchone() is not None
+
+
 def _has_fts(conn: sqlite3.Connection) -> bool:
     """Whether ``lectures_fts`` exists in this database."""
     return conn.execute(
@@ -482,12 +499,15 @@ def _has_fts(conn: sqlite3.Connection) -> bool:
 
 
 def write_dump(conn: sqlite3.Connection, path: str = DEFAULT_DUMP_PATH, *,
-               with_content: bool = False) -> None:
+               with_content: bool = False, with_private: bool = False) -> None:
     """Write :func:`dump_sql` to ``path`` (the committed, diffable snapshot)."""
     parent = os.path.dirname(os.path.abspath(path))
     if parent:
         os.makedirs(parent, exist_ok=True)
-    Path(path).write_text(dump_sql(conn, with_content=with_content), encoding="utf-8")
+    Path(path).write_text(
+        dump_sql(conn, with_content=with_content, with_private=with_private),
+        encoding="utf-8",
+    )
 
 
 def load_dump(conn: sqlite3.Connection, path: str) -> None:

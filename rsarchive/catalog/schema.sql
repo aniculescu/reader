@@ -54,6 +54,24 @@ CREATE TABLE IF NOT EXISTS volumes (
 
 CREATE INDEX IF NOT EXISTS ix_volumes_curated ON volumes(curated);
 
+-- Local editions are references, not stored text. One document can contain several
+-- GA volumes, and one GA volume can have several editions or partial selections.
+-- Rows are private working data and are omitted from the public dump.sql snapshot.
+CREATE TABLE IF NOT EXISTS volume_documents (
+    ga            TEXT NOT NULL REFERENCES volumes(ga) ON UPDATE CASCADE ON DELETE CASCADE,
+    library       TEXT NOT NULL,             -- stable library key, e.g. "Reading"
+    relative_path TEXT NOT NULL,             -- path within that library
+    format        TEXT NOT NULL CHECK (format IN ('docx','epub','dotx')),
+    role          TEXT NOT NULL CHECK (role IN ('complete','selection','contents','working')),
+    sha256        TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'proposed'
+                  CHECK (status IN ('proposed','approved','rejected')),
+    note          TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (ga, library, relative_path)
+);
+CREATE INDEX IF NOT EXISTS ix_volume_documents_path
+    ON volume_documents(library, relative_path);
+
 -- ----------------------------------------------------------------------- lectures
 
 -- One lecture / article. `url` is the authoritative merge key (matches models.Lecture).
@@ -139,6 +157,22 @@ CREATE INDEX IF NOT EXISTS ix_ls_subject     ON lecture_subjects(subject_id, seq
 CREATE INDEX IF NOT EXISTS ix_ls_lecture     ON lecture_subjects(lecture_id);
 CREATE INDEX IF NOT EXISTS ix_ls_status      ON lecture_subjects(status);
 CREATE INDEX IF NOT EXISTS ix_ls_perspective ON lecture_subjects(perspective_id);
+
+-- Volume-level themes support books, cycles, and mixed editions without requiring
+-- full text in lectures.body_json. Editorial judgments stay proposed until reviewed.
+-- Rows are private working data and are omitted from the public dump.sql snapshot.
+CREATE TABLE IF NOT EXISTS volume_subjects (
+    ga             TEXT NOT NULL REFERENCES volumes(ga) ON UPDATE CASCADE ON DELETE CASCADE,
+    subject_id     INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+    perspective_id INTEGER REFERENCES perspectives(id) ON DELETE SET NULL,
+    approach_note  TEXT NOT NULL DEFAULT '',
+    evidence       TEXT NOT NULL DEFAULT '',
+    status         TEXT NOT NULL DEFAULT 'proposed'
+                   CHECK (status IN ('proposed','approved','rejected')),
+    PRIMARY KEY (ga, subject_id)
+);
+CREATE INDEX IF NOT EXISTS ix_volume_subjects_subject
+    ON volume_subjects(subject_id, status);
 
 -- --------------------------------------------------------------- references (refs)
 

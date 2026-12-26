@@ -240,8 +240,8 @@ class TestMigrateV2ToV3(unittest.TestCase):
             db.apply_schema(self.conn)
 
     def test_columns_tables_indexes_version(self):
-        self.assertEqual(3, db.migrate(self.conn))
-        self.assertEqual(3, db.SCHEMA_VERSION)
+        self.assertEqual(4, db.migrate(self.conn))
+        self.assertEqual(4, db.SCHEMA_VERSION)
         for table, cols in V3_COLUMNS.items():
             have = _cols(self.conn, table)
             for c in cols:
@@ -320,7 +320,7 @@ class TestMigrateV2ToV3(unittest.TestCase):
     def test_remigrate_is_noop(self):
         db.migrate(self.conn)
         snap = db.dump_sql(self.conn)
-        self.assertEqual(3, db.migrate(self.conn))
+        self.assertEqual(4, db.migrate(self.conn))
         self.assertEqual(snap, db.dump_sql(self.conn))
 
     def test_fixes_not_rerun_after_upgrade(self):
@@ -360,8 +360,8 @@ class TestMigrateV2ToV3(unittest.TestCase):
             b = [tuple(r) for r in conn2.execute("SELECT %s FROM %s ORDER BY 1" % (cols, t))]
             self.assertEqual(a, b, t)
         self.assertEqual({"[]"}, {r[0] for r in conn2.execute("SELECT body_json FROM lectures")})
-        self.assertEqual(3, db.schema_version(conn2))
-        self.assertEqual(3, db.migrate(conn2))
+        self.assertEqual(4, db.schema_version(conn2))
+        self.assertEqual(4, db.migrate(conn2))
 
 
 class TestInitDbOnExistingFile(unittest.TestCase):
@@ -376,7 +376,7 @@ class TestInitDbOnExistingFile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = self._v2_file(tmp)
             conn = db.init_db(path, seed=False)
-            self.assertEqual(3, db.schema_version(conn))
+            self.assertEqual(4, db.schema_version(conn))
             self.assertIn("status", _cols(conn, "refs"))
             self.assertEqual(2, conn.execute(
                 "SELECT COUNT(*) FROM lecture_subjects WHERE status='proposed'"
@@ -388,7 +388,7 @@ class TestInitDbOnExistingFile(unittest.TestCase):
             self.assertEqual(2, db.count(conn, "subjects"))       # fixture's only
             conn.close()
             conn = db.init_db(path, seed=True)                     # re-run: safe
-            self.assertEqual(3, db.schema_version(conn))
+            self.assertEqual(4, db.schema_version(conn))
             self.assertEqual(len(subjects_seed.PERSPECTIVES),
                              db.count(conn, "perspectives"))
             self.assertEqual(5, db.count(conn, "lectures"))
@@ -396,7 +396,7 @@ class TestInitDbOnExistingFile(unittest.TestCase):
 
     def test_fresh_init_seeds_everything(self):
         conn = db.init_db(":memory:", seed=True)
-        self.assertEqual(3, db.schema_version(conn))
+        self.assertEqual(4, db.schema_version(conn))
         self.assertGreater(db.count(conn, "subjects"), 0)
         self.assertEqual(len(subjects_seed.PERSPECTIVES), db.count(conn, "perspectives"))
         # No volumes yet, so no alias can satisfy the FK: none seeded, none failed.
