@@ -152,6 +152,18 @@ class Block:
         return cls(type=BLOCK_VERSE, lines=list(lines))
 
     @classmethod
+    def verse_with_runs(cls, runs: List[Run]) -> "Block":
+        """A verse whose runs keep its footnote references; ``lines`` are the runs' text
+        line by line (between ``RUN_BREAK``s), without the references."""
+        lines: List[str] = [""]
+        for r in runs:
+            if r.kind == RUN_BREAK:
+                lines.append("")
+            elif r.kind != RUN_FOOTNOTE:
+                lines[-1] += r.text
+        return cls(type=BLOCK_VERSE, lines=[l.strip() for l in lines], runs=list(runs))
+
+    @classmethod
     def image(cls, src: str, alt: str = "", img_kind: str = IMAGE_SKETCH) -> "Block":
         return cls(type=BLOCK_IMAGE, src=src, alt=alt, img_kind=img_kind)
 
@@ -169,7 +181,10 @@ class Block:
 
     def to_json(self) -> Dict[str, Any]:
         if self.type == BLOCK_VERSE:
-            return {"type": BLOCK_VERSE, "lines": list(self.lines)}
+            d = {"type": BLOCK_VERSE, "lines": list(self.lines)}
+            if self.runs:
+                d["runs"] = [r.to_json() for r in self.runs]
+            return d
         if self.type == BLOCK_IMAGE:
             return {"type": BLOCK_IMAGE, "src": self.src, "alt": self.alt,
                     "img_kind": self.img_kind}
@@ -182,7 +197,8 @@ class Block:
     @classmethod
     def from_json(cls, d: Dict[str, Any]) -> "Block":
         if d["type"] == BLOCK_VERSE:
-            return cls(type=BLOCK_VERSE, lines=list(d.get("lines", [])))
+            return cls(type=BLOCK_VERSE, lines=list(d.get("lines", [])),
+                       runs=[Run.from_json(r) for r in d.get("runs", [])])
         if d["type"] == BLOCK_IMAGE:
             return cls(type=BLOCK_IMAGE, src=d.get("src", ""), alt=d.get("alt", ""),
                        img_kind=d.get("img_kind", IMAGE_SKETCH))
@@ -515,7 +531,7 @@ def lecture_json_schema() -> Dict[str, Any]:
         "type": "object",
         "required": ["kind"],
         "properties": {
-            "kind": {"enum": [RUN_TEXT, RUN_ITALIC, RUN_FOOTNOTE]},
+            "kind": {"enum": [RUN_TEXT, RUN_ITALIC, RUN_FOOTNOTE, RUN_BREAK]},
             "text": {"type": "string"},
             "footnote_ref": {"type": "integer"},
         },

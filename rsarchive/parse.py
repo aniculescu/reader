@@ -49,6 +49,7 @@ try:  # normal package import
         IMAGE_TAFEL,
         Lecture,
         Positions,
+        RUN_BREAK,
         RUN_ITALIC,
         Run,
     )
@@ -60,6 +61,7 @@ except ImportError:  # allow running/tests from inside the package dir
         IMAGE_TAFEL,
         Lecture,
         Positions,
+        RUN_BREAK,
         RUN_ITALIC,
         Run,
     )
@@ -144,6 +146,109 @@ _UNCLOSED_P = re.compile(
     r"(?:(?<![<\w])/?p>)?(\s*)(?=<p\b)",
     re.I | re.S,
 )
+
+# A <blockquote> holding its verse directly, with no <p> (GA 96, 29 Jan 1906: Goethe's
+# earth-spirit lines "<blockquote>\nIn life's floods, …<br>\n…</blockquote>"). The
+# paragraph walk reads only <p>, so the whole quotation was lost; give it its <p>.
+_BARE_BLOCKQUOTE = re.compile(
+    r"(<blockquote\b[^>]*>)(\s*)((?:(?!</?(?:blockquote|p|div|table|h\d|ul|ol|li)\b).)*?\S"
+    r"(?:(?!</?(?:blockquote|p|div|table|h\d|ul|ol|li)\b).)*?)(\s*)(</blockquote>)",
+    re.I | re.S,
+)
+
+# A numbered or bulleted list in the article (GA 121, 7 and 8 June 1910: the members of
+# man and the hierarchies; GA 11: each chapter's closing summary, nested, numbered I, II…).
+# The paragraph walk reads only <p>, so every list was lost. Before the walk each item
+# becomes a paragraph of its own that starts with the number a browser shows for it.
+_LIST_TAG = re.compile(r"<(/?)(ol|ul|li)\b([^>]*)>", re.I)
+_NAV_ITEM = re.compile(r"^[\W_]*(?:previous|next|table of contents|contents)[\W_]*$", re.I)
+
+
+def _roman(n: int) -> str:
+    out = ""
+    for value, digits in ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"),
+                          (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"),
+                          (5, "v"), (4, "iv"), (1, "i")):
+        while n >= value:
+            out, n = out + digits, n - value
+    return out
+
+
+def _list_marker(kind: str, attrs: str, n: int) -> str:
+    """The marker a browser shows for item ``n`` of an <ol type=…> or a <ul>."""
+    if kind == "ul":
+        return "•"
+    t = re.search(r"""\btype\s*=\s*["']?([1aAiI])""", attrs)
+    t = t.group(1) if t else "1"
+    if t in "iI":
+        s = _roman(n)
+        return (s.upper() if t == "I" else s) + "."
+    if t in "aA":
+        s = chr(ord("a") + (n - 1) % 26)
+        return (s.upper() if t == "A" else s) + "."
+    return f"{n}."
+
+
+def _lists_to_paragraphs(html_text: str) -> str:
+    """Rewrite every <ol>/<ul> as one <p> per item, nested lists after their item's text.
+
+    A list made only of page navigation ("Previous", "Table of Contents", "Next") is
+    left as it is, and so stays out of the text as before."""
+    out: List[str] = []
+    pos = 0
+    for m in re.finditer(r"<(ol|ul)\b[^>]*>", html_text, re.I):
+        if m.start() < pos:
+            continue                                  # inside a list already rewritten
+        # find the matching close of this outermost list
+        depth, end = 0, None
+        for t in _LIST_TAG.finditer(html_text, m.start()):
+            if t.group(2).lower() in ("ol", "ul"):
+                depth += -1 if t.group(1) else 1
+                if depth == 0:
+                    end = t.end()
+                    break
+        if end is None:
+            break
+        region = html_text[m.start():end]
+        items = re.findall(r"<li\b[^>]*>(.*?)(?=<li\b|</li>|<(?:ol|ul)\b|</(?:ol|ul)>)", region, re.S | re.I)
+        if items and all(_NAV_ITEM.match(_plain(i) or "x") for i in items if _plain(i)):
+            continue
+        paras: List[str] = []
+        stack: List[Tuple[str, str, int]] = []     # (kind, attrs, items so far)
+        text_from = None
+        marker = ""
+
+        def flush(upto: int) -> None:
+            nonlocal text_from
+            if text_from is not None:
+                body = re.sub(r"</?p\b[^>]*>", " ", region[text_from:upto]).strip()
+                if _plain(body):
+                    paras.append(f"<p>{marker} {body}</p>")
+                text_from = None
+
+        for t in _LIST_TAG.finditer(region):
+            closing, tag, attrs = t.group(1), t.group(2).lower(), t.group(3)
+            if tag in ("ol", "ul"):
+                flush(t.start())
+                if closing:
+                    stack.pop()
+                else:
+                    start = re.search(r"""\bstart\s*=\s*["']?(\d+)""", attrs)
+                    stack.append((tag, attrs, int(start.group(1)) - 1 if start else 0))
+            elif not closing:                          # <li>
+                flush(t.start())
+                kind, attrs, n = stack[-1]
+                stack[-1] = (kind, attrs, n + 1)
+                marker = _list_marker(kind, attrs, n + 1)
+                text_from = t.end()
+            else:                                      # </li>
+                flush(t.start())
+        out.append(html_text[pos:m.start()])
+        out.append("\n".join(paras))
+        pos = end
+    out.append(html_text[pos:])
+    return "".join(out)
+
 
 # A paragraph marker typed without one of its spaces ("[ 42] ", GA 212, 7 May 1922).
 _MARKER = re.compile(r'(<span class="paragraphMarker">)\s*\[\s*(\d+)\s*\]\s*(</span>)')
@@ -246,6 +351,35 @@ class _FootnoteMarker:
         self.content = content
 
 
+_FOOTNOTE_RE = re.compile(
+    r'<sup class="footnote">(\d+)<span class="footnoteText">(.*?)</span>\s*</sup>', re.S)
+
+
+def verse_runs(fragment: str, fn_alloc: Callable[[List[Run]], int]) -> List[Run]:
+    """Runs for a verse whose lines carry footnote references: each ``<br>``-separated
+    line tokenized like a body paragraph, joined by ``RUN_BREAK``. A ``<br>`` inside a
+    footnote's own text stays in the footnote. Empty lines are dropped, as in
+    ``Block.lines``. (GA 96, 17 December 1906: Goethe's "die and become" verse ends in a
+    footnote naming the poem, which would otherwise be printed as the verse's last words.)
+    """
+    notes: List[str] = []
+
+    def stash(m: "re.Match[str]") -> str:
+        notes.append(m.group(0))
+        return "\x00%d\x00" % (len(notes) - 1)
+
+    out: List[Run] = []
+    for part in re.split(r"<br\s*/?>", _FOOTNOTE_RE.sub(stash, fragment)):
+        part = re.sub(r"\x00(\d+)\x00", lambda m: notes[int(m.group(1))], part)
+        runs = tokenize_runs(part, fn_alloc)
+        if not runs:
+            continue
+        if out:
+            out.append(Run(kind=RUN_BREAK))
+        out.extend(runs)
+    return out
+
+
 def tokenize_runs(fragment: str, fn_alloc: Callable[[List[Run]], int]) -> List[Run]:
     """Runs for a single body paragraph, including footnote references.
 
@@ -259,11 +393,7 @@ def tokenize_runs(fragment: str, fn_alloc: Callable[[List[Run]], int]) -> List[R
 
     items: List = []  # List[Run | _FootnoteMarker]
     pos = 0
-    for m in re.finditer(
-        r'<sup class="footnote">(\d+)<span class="footnoteText">(.*?)</span>\s*</sup>',
-        fragment,
-        re.S,
-    ):
+    for m in _FOOTNOTE_RE.finditer(fragment):
         items.extend(italic_runs(fragment[pos:m.start()]))
         items.append(_FootnoteMarker(italic_runs(m.group(2))))
         pos = m.end()
@@ -432,7 +562,12 @@ def _extract_paragraphs(page: str, fn_alloc: Callable[[List[Run]], int]) -> List
                 ]
                 lines = [l for l in lines if l]
                 if len(lines) > 1:  # multi-line blockquote => verse
-                    items.append((m.start(), Block.verse(lines)))
+                    if _FOOTNOTE_RE.search(frag):
+                        # Keep the reference; the note's text is not part of the verse.
+                        block = Block.verse_with_runs(verse_runs(frag, fn_alloc))
+                    else:
+                        block = Block.verse(lines)
+                    items.append((m.start(), block))
                     is_verse = True
 
             if not is_verse:  # single-line blockquote or ordinary paragraph => body text
@@ -501,7 +636,10 @@ def extract_body(page_html: str) -> Tuple[List[Block], List[Footnote]]:
     page = re.sub(r"<!--.*?-->", "", page_html, flags=re.S)  # drop commented-out German
     content = _CONTENT_OPEN.search(page)
     if content:                                              # close unclosed paragraphs
-        page = page[:content.end()] + _UNCLOSED_P.sub(r"\1</p>\2", page[content.end():])
+        rest = _UNCLOSED_P.sub(r"\1</p>\2", page[content.end():])
+        rest = _lists_to_paragraphs(rest)                          # one <p> per list item
+        rest = _BARE_BLOCKQUOTE.sub(r"\1\2<p>\3</p>\4\5", rest)   # give a bare verse its <p>
+        page = page[:content.end()] + rest
     page = _ORPHAN_P.sub(r"\1<p>", page)                     # restore lost <p> openers
     page = _MARKER.sub(r"\1[ \2 ] \3", page)
 

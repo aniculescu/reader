@@ -503,6 +503,102 @@ class TestVerseExtraction(ParseTestBase):
             vs[0].lines,
         )
 
+    def test_a_footnote_in_a_verse_stays_a_footnote(self):
+        # GA 96, 17 December 1906: the note naming the poem is not its last line.
+        path = os.path.join(self._tmp.name, "fn-verse.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('<html><body><div class="English">'
+                    "<p>An introductory paragraph that is comfortably longer than forty "
+                    "characters, before the verse.</p>"
+                    "<blockquote><p>you are but a troubled guest<br>\n"
+                    'in the darkness of this earth.<sup class="footnote">89<span '
+                    'class="footnoteText">In \u2018Selige Sehnsucht\u2019, '
+                    "<em>Westöstlicher Diwan.</em></span></sup></p></blockquote>"
+                    "</div></body></html>")
+        with open(path, encoding="utf-8") as f:
+            blocks, footnotes = extract_body(f.read())
+        vs = verses(blocks)
+        self.assertEqual(1, len(vs))
+        self.assertEqual(["you are but a troubled guest", "in the darkness of this earth."],
+                         vs[0].lines)
+        self.assertEqual([r.kind for r in vs[0].runs],
+                         [RUN_TEXT, "break", RUN_TEXT, RUN_FOOTNOTE])
+        self.assertEqual(1, len(footnotes))
+        self.assertEqual("In \u2018Selige Sehnsucht\u2019, Westöstlicher Diwan.",
+                         "".join(r.text for r in footnotes[0].runs))
+        # and the runs survive a JSON round trip
+        from rsarchive.models import Block
+        again = Block.from_json(vs[0].to_json())
+        self.assertEqual(vs[0].runs, again.runs)
+        self.assertEqual(vs[0].lines, again.lines)
+
+    def test_a_verse_without_its_own_paragraph_tag_is_kept(self):
+        # GA 96, 29 January 1906: the earth-spirit verse sits directly in <blockquote>.
+        path = os.path.join(self._tmp.name, "bare.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('<html><body><div class="contentBegins">'
+                    "<p>He wrote the following lines for the earth spirit, a paragraph "
+                    "long enough to stand.</p>\n<blockquote>\nIn life's floods, in roaring "
+                    "activity<br>\nI move up and down,<br>\nGoing hither and thither."
+                    '<sup class="footnote">9<span class="footnoteText">Goethe, <em>Faust'
+                    "</em>.</span></sup>\n</blockquote>\n"
+                    "<p>[ 22 ] And so even the physical human being is part of the earth.</p>"
+                    "</div></body></html>")
+        with open(path, encoding="utf-8") as f:
+            blocks, footnotes = extract_body(f.read())
+        self.assertEqual([BLOCK_PARAGRAPH, BLOCK_VERSE, BLOCK_PARAGRAPH],
+                         [b.type for b in blocks])
+        self.assertEqual(["In life's floods, in roaring activity", "I move up and down,",
+                          "Going hither and thither."], blocks[1].lines)
+        self.assertEqual(1, len(footnotes))
+
+    def extract_html(self, body):
+        path = os.path.join(self._tmp.name, "page.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('<html><body><div class="contentBegins">' + body + "</div></body></html>")
+        with open(path, encoding="utf-8") as f:
+            return extract_body(f.read())
+
+    def test_a_numbered_list_in_a_quotation_is_kept(self):
+        # GA 121, 7 June 1910: "We can distinguish:" and then the four members.
+        blocks, _ = self.extract_html(
+            "<p>[ 8 ] Four different members. We can distinguish:</p>\n<blockquote>\n<ol>\n"
+            "  <li>the Physical body,</li>\n  <li>the Etheric body,</li>\n</ol>\n</blockquote>\n"
+            "<p>[ 9 ] and further, as a fore-shining of the higher members,</p>")
+        self.assertEqual(["[ 8 ] Four different members. We can distinguish:",
+                          "1. the Physical body,", "2. the Etheric body,",
+                          "[ 9 ] and further, as a fore-shining of the higher members,"],
+                         [para_text(b) for b in blocks])
+
+    def test_nested_lists_keep_their_numbering_and_footnotes_stay_in_order(self):
+        # GA 11's chapter summaries: <ol type="I"> with a numbered list inside item II.
+        blocks, footnotes = self.extract_html(
+            "<p>[ 16 ] Here is a summary.</p>\n<ol type=\"I\">\n <li>The first planet.</li>\n"
+            "<li>Seven sub-stages, in the\n <ol>\n <li>cycle, the spirits of will,</li>\n"
+            ' <li>cycle, the spirits of wisdom.<sup class="footnote">1<span class="footnoteText">'
+            "A note.</span></sup></li>\n </ol>\n</li>\n<li>The fourth cycle.</li>\n</ol>\n"
+            '<ul><li>a bullet</li></ul><p>[ 17 ] After.<sup class="footnote">2<span '
+            'class="footnoteText">Later note.</span></sup></p>')
+        self.assertEqual(["[ 16 ] Here is a summary.", "I. The first planet.",
+                          "II. Seven sub-stages, in the", "1. cycle, the spirits of will,",
+                          "2. cycle, the spirits of wisdom.", "III. The fourth cycle.",
+                          "• a bullet", "[ 17 ] After."],
+                         [para_text(b) for b in blocks])
+        self.assertEqual(["A note.", "Later note."],
+                         ["".join(r.text for r in f.runs) for f in footnotes])
+
+    def test_page_navigation_lists_stay_out(self):
+        blocks, _ = self.extract_html(
+            "<p>[ 1 ] The lecture text, long enough to be a paragraph of its own.</p>"
+            "<ul><li><a href='x'>˂˂ Previous</a></li><li><a href='/'>Table of Contents</a>"
+            "</li><li><a href='y'>Next ˃˃</a></li></ul>")
+        self.assertEqual(1, len(blocks))
+
+    def test_a_verse_without_footnotes_has_no_runs(self):
+        blocks, _ = self.extract("verse")
+        self.assertEqual([], verses(blocks)[0].runs)
+        self.assertNotIn("runs", verses(blocks)[0].to_json())
+
     def test_single_line_blockquote_is_ordinary_paragraph(self):
         blocks, _ = self.extract("verse")
         matches = [b for b in paragraphs(blocks)

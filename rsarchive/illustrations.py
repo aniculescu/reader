@@ -53,6 +53,9 @@ IMG_REL_TYPE = (
 MARKER = "⟦TEMP-TAFEL⟧"  # ⟦TEMP-TAFEL⟧
 
 DEFAULT_WIDTH_EMU = 3600000
+# A web pixel is 1/96 inch. A sketch printed at that size keeps the size it has beside
+# the text on the lecture page.
+EMU_PER_PX = 9525
 
 
 # ----------------------------------------------------------------------- small helpers
@@ -107,14 +110,37 @@ def png_dims(path: str) -> Optional[Tuple[int, int]]:
     return None
 
 
+def sketch_width_emu(path: str, cap: int = DEFAULT_WIDTH_EMU) -> int:
+    """Default printed width of a sketch: its web size (1 px = 1/96 inch), at most ``cap``.
+
+    Without this, a 57-pixel symbol (GA 96's square, triangle and Tau among the Christmas
+    signs) was stretched to the full 10 cm."""
+    dims = png_dims(path)
+    if not dims:
+        return cap
+    return min(cap, dims[0] * EMU_PER_PX)
+
+
+# A figure's own label ("Fig. 12", "Figure 3", "Diagram 2") set as its own short paragraph.
+_FIGURE_LABEL = re.compile(r"^(?:Fig(?:ure)?\.?|Diagram|Plate|Drawing)\s*\d+\b.{0,60}$")
+
+
+def is_figure_label(text: str) -> bool:
+    """True for a short paragraph that names the figure above it ("Fig. 12")."""
+    return bool(_FIGURE_LABEL.match(text.strip()))
+
+
 def drawing_paragraph(
-    rid: str, cx: int, cy: int, docpr_id: int, pic_id: int, name: str
+    rid: str, cx: int, cy: int, docpr_id: int, pic_id: int, name: str,
+    keep_next: bool = False,
 ) -> str:
     """Build a centered inline-drawing ``<w:p>`` referencing media relationship ``rid``.
 
-    Ported verbatim from add_illustration.drawing_paragraph."""
+    ``keep_next`` keeps the drawing on the page of the paragraph after it: its label.
+    Ported from add_illustration.drawing_paragraph."""
+    keep = "<w:keepNext/>" if keep_next else ""
     return (
-        '<w:p><w:pPr><w:spacing w:before="120" w:after="120"/><w:jc w:val="center"/></w:pPr>'
+        f'<w:p><w:pPr>{keep}<w:spacing w:before="120" w:after="120"/><w:jc w:val="center"/></w:pPr>'
         '<w:r><w:rPr><w:noProof/></w:rPr><w:drawing>'
         '<wp:inline distT="0" distB="0" distL="0" distR="0">'
         f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>'
@@ -275,7 +301,11 @@ def embed_illustration(
     new_rels = rels.replace("</Relationships>", rel_xml + "</Relationships>")
 
     did = max_draw_id(doc) + 1
-    para_xml = drawing_paragraph(rid, cx, cy, did, did + 1, os.path.basename(image))
+    # A drawing set above its label stays on the label's page (GA 96's Fig. 13 was left
+    # at the foot of one page with its label on the next).
+    keep_next = bool(before_prefix) and is_figure_label(para_text(paras[target].group(0)))
+    para_xml = drawing_paragraph(rid, cx, cy, did, did + 1, os.path.basename(image),
+                                 keep_next=keep_next)
     insert_at = paras[target].start() if before_prefix else paras[target].end()
     new_doc = doc[:insert_at] + para_xml + doc[insert_at:]
 
@@ -701,8 +731,8 @@ def embed_lecture_sketches(
     """Embed every SKETCH in ``lecture.images.sketches`` into ``docx`` (in ``num`` order).
 
     Each sketch must already have a local PNG (``image.local_path``) and a
-    ``before_prefix`` anchor. ``image.width_emu`` is used when set, else
-    ``default_width_emu``. Each embed is applied in sequence to the growing doc; the first
+    ``before_prefix`` anchor. ``image.width_emu`` is used when set, else the sketch's
+    web size capped at ``default_width_emu`` (``sketch_width_emu``). Each embed is applied in sequence to the growing doc; the first
     write may create ``out`` and subsequent writes update it in place.
 
     Sketches lacking a local PNG path or an anchor prefix are skipped with a message."""
@@ -720,7 +750,7 @@ def embed_lecture_sketches(
         if not (sk.before_prefix or sk.after_prefix):
             print(f"  (skipping sketch {sk.num}: no anchor paragraph)")
             continue
-        width = sk.width_emu or default_width_emu
+        width = sk.width_emu or sketch_width_emu(path, default_width_emu)
         # First embed reads from the source docx and writes target_doc; subsequent
         # embeds edit target_doc in place so all sketches accumulate.
         src = docx if first else target_doc

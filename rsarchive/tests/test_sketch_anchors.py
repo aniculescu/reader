@@ -140,3 +140,49 @@ class EmbedAfterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def png_of(width, height):
+    """A PNG header of the given size: ``png_dims`` reads only the IHDR chunk."""
+    return (b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+            + width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x06\x00\x00\x00")
+
+
+class SketchWidthTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def png(self, width, height):
+        path = os.path.join(self.dir, f"{width}x{height}.png")
+        open(path, "wb").write(png_of(width, height))
+        return path
+
+    def test_a_small_sketch_keeps_its_web_size(self):
+        # GA 96's square among the Christmas signs is 57 px wide: 1.5 cm, not 10 cm.
+        self.assertEqual(illustrations.sketch_width_emu(self.png(57, 65)), 57 * 9525)
+
+    def test_a_large_sketch_is_capped_at_the_default_width(self):
+        self.assertEqual(illustrations.sketch_width_emu(self.png(400, 370)),
+                         illustrations.DEFAULT_WIDTH_EMU)
+
+    def test_an_unreadable_image_gets_the_default_width(self):
+        path = os.path.join(self.dir, "x.png")
+        open(path, "wb").write(b"not a png")
+        self.assertEqual(illustrations.sketch_width_emu(path), illustrations.DEFAULT_WIDTH_EMU)
+
+    def test_lecture_sketches_are_embedded_at_their_web_size(self):
+        docx = os.path.join(self.dir, "book.docx")
+        with zipfile.ZipFile(docx, "w") as z:
+            z.writestr("[Content_Types].xml", CT)
+            z.writestr("_rels/.rels", PKG_RELS)
+            z.writestr("word/document.xml", DOC)
+            z.writestr("word/_rels/document.xml.rels", DOC_RELS)
+            z.writestr("word/styles.xml", "<styles/>")
+        sketch = types.SimpleNamespace(num=1, local_path=self.png(57, 65), width_emu=0,
+                                       before_prefix="[ 16 ] Here is", after_prefix="")
+        lecture = types.SimpleNamespace(title="Description of the Rounds", date_display="",
+                                        images=types.SimpleNamespace(sketches=[sketch]))
+        illustrations.embed_lecture_sketches(docx, lecture)
+        with zipfile.ZipFile(docx) as z:
+            doc = z.read("word/document.xml").decode()
+        self.assertIn(f'<wp:extent cx="{57 * 9525}" cy="{round(57 * 9525 * 65 / 57)}"/>', doc)

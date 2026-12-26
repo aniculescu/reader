@@ -362,9 +362,26 @@ def build_body_paragraph(runs: List[Run], id_map: Dict[int, int]) -> str:
     return "".join(out)
 
 
-def build_verse_paragraph(lines: List[str]) -> str:
-    """A centered italic verse block, <w:br/>-separated. Mirrors build_verse_paragraph."""
+def build_verse_paragraph(lines: List[str], runs: Optional[List[Run]] = None,
+                          id_map: Optional[Dict[int, int]] = None) -> str:
+    """A centered italic verse block, <w:br/>-separated. Mirrors build_verse_paragraph.
+
+    With ``runs`` (a verse that carries footnote references) the runs are set instead
+    of ``lines``: every text run italic, a ``RUN_BREAK`` a line break, and a footnote a
+    reference mapped through ``id_map``."""
     out = ['<w:p><w:pPr><w:spacing w:before="120" w:after="240"/><w:jc w:val="center"/></w:pPr>']
+    if runs:
+        for r in runs:
+            if r.kind == RUN_FOOTNOTE:
+                out.append('<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
+                           f'<w:footnoteReference w:id="{(id_map or {})[r.footnote_ref]}"/></w:r>')
+            elif r.kind == RUN_BREAK:
+                out.append('<w:r><w:br/></w:r>')
+            elif r.text:
+                out.append('<w:r><w:rPr><w:i/><w:iCs/></w:rPr>'
+                           f'<w:t xml:space="preserve">{xml_escape(r.text)}</w:t></w:r>')
+        out.append('</w:p>')
+        return "".join(out)
     n = len(lines)
     for i, line in enumerate(lines):
         out.append('<w:r><w:rPr><w:i/><w:iCs/></w:rPr>'
@@ -477,7 +494,7 @@ def build_lecture_block(lecture: Lecture, docpr_id: int, pic_id: int,
         xs.append(build_tafel_note(len(lecture.images.tafeln), _tafel_refs(lecture)))
     for block in lecture.body:
         if block.type == BLOCK_VERSE:
-            xs.append(build_verse_paragraph(block.lines))
+            xs.append(build_verse_paragraph(block.lines, block.runs, id_map))
         elif block.type == BLOCK_IMAGE:
             # A sketch that is on disk is embedded afterwards by rsarchive.illustrations,
             # anchored on the following paragraph, so nothing is emitted for it here.

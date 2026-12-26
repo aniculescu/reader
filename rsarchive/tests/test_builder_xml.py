@@ -64,6 +64,29 @@ class FragmentTest(unittest.TestCase):
         self.assertSchemaOrdered(docxbuild.build_verse_paragraph(["Line one", "Line two"]))   # spacing before jc
         self.assertSchemaOrdered(docxbuild.build_tafel_note(2, "T1, T2"))                    # spacing before jc
 
+    def test_a_verse_with_a_footnote_keeps_its_reference(self):
+        # GA 96, 17 December 1906: Goethe's verse ends in a footnote naming the poem.
+        from rsarchive.models import RUN_BREAK
+        runs = [Run(kind=RUN_TEXT, text="you are but a troubled guest"), Run(kind=RUN_BREAK),
+                Run(kind=RUN_TEXT, text="in the darkness of this earth."),
+                Run(kind=RUN_FOOTNOTE, footnote_ref=1)]
+        xml = docxbuild.build_verse_paragraph([], runs, {1: 89})
+        self.assertSchemaOrdered(xml)
+        self.assertIn('<w:footnoteReference w:id="89"/>', xml)
+        self.assertEqual(xml.count("<w:br/>"), 1)
+        self.assertEqual(xml.count("<w:i/>"), 2)
+        self.assertNotIn("Selige", xml)
+
+    def test_a_drawing_kept_with_its_label(self):
+        xml = illustrations.drawing_paragraph("rId9", 100, 100, 5, 6, "x.png", keep_next=True)
+        self.assertSchemaOrdered(xml)                                 # keepNext before spacing
+        self.assertIn("<w:keepNext/>", xml)
+        self.assertNotIn("keepNext", illustrations.drawing_paragraph("rId9", 100, 100, 5, 6, "x"))
+        self.assertTrue(illustrations.is_figure_label("Fig. 13"))
+        self.assertTrue(illustrations.is_figure_label("Figure 2: the threefold man"))
+        self.assertFalse(illustrations.is_figure_label("[ 30 ] The triangle (Fig. 13) is the symbol"))
+        self.assertFalse(illustrations.is_figure_label("Figures of speech are not figures"))
+
     def test_table(self):
         rows = [["Adi-Buddha", "Adi-Atma", "Adi-Deva"],
                 ["First Elemental Realm", "Deep Trance", "Divine Power"],
