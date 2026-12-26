@@ -10,6 +10,7 @@ those tools without duplicating them.
 | --- | --- | --- |
 | `esoteric-source-intake` | RSArchive pages, local documents, scans, OCR and figures | `rsarchive.fetch`, `rsarchive.parse`, `rsarchive.images`, `ocrbook` |
 | `steiner-research-concordance` | Catalog research, related lectures, editions, translators and cross-references | `rsarchive.catalog`, `catalog.db`, `lectures.json` |
+| `steiner-topic-compilation` | Topic reading sequences, reviewable source selection, related authors and annotated DOCX compilation | `rsarchive.catalog`, `rsarchive.compilation`, DOCX production skills |
 | `steiner-translation-editorial` | Translation, source alignment, correction adjudication and completeness audits | Project guidance, private volume audits, dictionary |
 | `anthroposophical-lexicon` | Dictionary lookup, candidate terms, examples, review and releases | `.private/dictionary/`, dictionary plans |
 | `scholarly-edition-builder` | Annotated editions, apparatus, source-critical notes and compilations, including finished-DOCX enrichment | `rsarchive.apparatus`, `rsarchive.docxapparatus`, `rsarchive.compilation`, edition scripts |
