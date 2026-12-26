@@ -17,7 +17,7 @@ those tools without duplicating them.
 | `epub-book-production` | Kindle-friendly EPUB 3 editions | `rsarchive.epub`, `scripts/docx_epub.py`, EPUB templates |
 | `print-publication-preflight` | Print PDF rendering and publication-readiness checks | `word-pdf`, `contents-pages`, `pdf-link-check`, print template |
 | `esoteric-cover-production` | A5, KDP and Scribe cover variants | [Manifest-driven cover template](cover-production.md), `temp_covers/GA-NNN/`, EPUB cover discovery |
-| `steiner-visual-assets` | Sketches, Tafeln, restored diagrams, localized labels and animations | `rsarchive images`, `tafel-pdf`, OCR figures, private scripts |
+| `steiner-visual-assets` | Sketches, Tafeln, board PDFs (print and Paper Pro, from a GA or supplied images plus context), restored diagrams, localized labels and animations | `rsarchive images`, `tafel-pdf --layout print/paperpro --context`, OCR figures, private scripts |
 | `publication-release-audit` | Cross-format completion and release evidence | Tests, DOCX checks, Word rendering and release manifest reference |
 
 ## Design rules

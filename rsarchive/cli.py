@@ -522,10 +522,15 @@ def cmd_images(args) -> int:
 def cmd_tafel_pdf(args) -> int:
     from rsarchive import tafelpdf
 
+    if args.layout == "paperpro" and (args.ocr or args.translate):
+        print("--ocr and --translate apply to the print layout; the paperpro layout uses the "
+              "context file's English keys.", file=sys.stderr)
+        return 2
     pages = tafelpdf.run(args.ga, out=args.out, tafel_dir=args.tafel_dir or tafelpdf.TAFEL_DIR,
                          db_path=args.db, preferred_format=args.format, print_width=args.print_width,
                          dpi=args.dpi, enhance=not args.no_enhance, ocr=args.ocr or args.translate,
-                         translate=args.translate)
+                         translate=args.translate, layout=args.layout, context=args.context,
+                         font_dir=args.font_dir, profile=args.enhance)
     return 0 if pages else 1
 
 
@@ -743,14 +748,25 @@ def build_parser() -> argparse.ArgumentParser:
     im.set_defaults(func=cmd_images)
 
     # tafel-pdf
-    tp = sub.add_parser("tafel-pdf", help="print PDF of the blackboard drawings (Tafeln) of GAs")
-    tp.add_argument("--ga", action="append", required=True, help="GA volume (repeatable)")
-    tp.add_argument("--out", help="output PDF (default rsarchive_tafeln/tafeln_GA<n>.pdf)")
+    tp = sub.add_parser("tafel-pdf", help="PDF of the blackboard drawings (Tafeln) of GAs")
+    tp.add_argument("--ga", action="append",
+                    help="GA volume (repeatable; optional when --context names one)")
+    tp.add_argument("--layout", choices=["print", "paperpro"], default="print",
+                    help="print: one print page per board (default); paperpro: reMarkable Paper Pro "
+                         "portrait edition with cover and English keys, one GA")
+    tp.add_argument("--context", help="JSON with cover lines, English keys, and optional per-board "
+                                      "images and lectures (see rsarchive/tafelpdf.py)")
+    tp.add_argument("--font-dir", help="folder with Philosopher-Regular.ttf and -Bold.ttf (paperpro)")
+    tp.add_argument("--out", help="output PDF (default rsarchive_tafeln/tafeln_GA<n>.pdf, "
+                                  "or GA-<n>.pdf for paperpro)")
     tp.add_argument("--tafel-dir", help="image folder (default rsarchive_tafeln/)")
     tp.add_argument("--db", help="catalog database (default: the canonical catalog.db)")
     tp.add_argument("--format", choices=["webp", "jpeg", "jpg", "png"], help="preferred image format")
     tp.add_argument("--dpi", type=int, default=300, help="print resolution (default 300)")
     tp.add_argument("--print-width", type=float, default=8.0, help="image width in inches (default 8)")
+    tp.add_argument("--enhance", choices=["print", "epaper", "none"],
+                    help="image enhancement: print (default for --layout print), epaper (default for "
+                         "paperpro: dark paper, bright chalk, stronger colours), or none")
     tp.add_argument("--no-enhance", action="store_true", help="skip contrast/colour enhancement")
     tp.add_argument("--ocr", action="store_true", help="add the board's German text (local Tesseract)")
     tp.add_argument("--translate", action="store_true",
