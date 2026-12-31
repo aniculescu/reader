@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sqlite3
 import unittest
 
 from rsarchive.catalog import db, volume_index
