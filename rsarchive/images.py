@@ -146,8 +146,18 @@ def _fetch(url: str, timeout: int) -> Optional[bytes]:
         return None
 
 
+def volume_url(url: str) -> str:
+    """The same file name in the volume's own ``images/`` folder, for a link into an
+    edition folder (``/GA161/English/SOL/images/161-04.webp`` ->
+    ``/GA161/images/161-04.webp``); "" when the link is already there."""
+    m = re.match(r"(.*?/GA\d+[a-z]?/)(.+/)?images/([^/]+)$", url or "", re.I)
+    if not m or not m.group(2):
+        return ""
+    return m.group(1) + "images/" + m.group(3)
+
+
 def _download_one(url: str, dest: str, overwrite: bool, timeout: int,
-                  log=lambda m: None) -> Optional[str]:
+                  log=lambda m: None, fallback: str = "") -> Optional[str]:
     if not url:
         return None
     if os.path.exists(dest) and not overwrite:
@@ -159,6 +169,11 @@ def _download_one(url: str, dest: str, overwrite: bool, timeout: int,
             data = _fetch(alt, timeout)
             if data is not None:
                 log("    (from the Steiner e.Lib mirror: %s)" % os.path.basename(dest))
+    if data is None and fallback:
+        data = _fetch(fallback, timeout)
+        if data is not None:
+            log("    (dead link %s; taken from the volume's images/ folder: %s — check it is "
+                "the drawing the page means)" % (url, fallback))
     if data is None:
         return None
     with open(dest, "wb") as fh:
@@ -206,7 +221,10 @@ def download_images(ga: str, out_dir: str, images: Images,
             folder = os.path.join(ga_dir, _edition_subdir(img.url))
             os.makedirs(folder, exist_ok=True)
         dest = os.path.join(folder, filename)
-        got = _download_one(img.url, dest, overwrite, timeout, log=log)
+        # A page can link its sketches relative to its edition folder when the files sit
+        # in the volume's images/ (GA 161 Second Lecture, SOL); try there as a last resort.
+        fallback = volume_url(img.url) if img.kind == IMAGE_SKETCH else ""
+        got = _download_one(img.url, dest, overwrite, timeout, log=log, fallback=fallback)
         if got:
             img.local_path = got
     return images
@@ -214,13 +232,17 @@ def download_images(ga: str, out_dir: str, images: Images,
 
 def convert_sketches_png(images: Images) -> Images:
     """Convert each downloaded sketch webp -> png (via macOS ``sips``) so Word can embed
-    it, updating ``local_path`` to the png. No-op for sketches already png or unconverted."""
+    it, updating ``local_path`` to the png. No-op for sketches already png or unconverted.
+
+    The png keeps the source's extension in its name (``161-03.webp.png``): a volume can
+    serve a different drawing as ``161-03.png`` (GA 161), which a converted
+    ``161-03.png`` would shadow in the cache."""
     import subprocess
     for sk in images.sketches:
         p = sk.local_path
         if not p or p.lower().endswith(".png"):
             continue
-        png = os.path.splitext(p)[0] + ".png"
+        png = p + ".png"
         if not os.path.exists(png):
             try:
                 subprocess.run(["sips", "-s", "format", "png", p, "--out", png],

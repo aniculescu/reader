@@ -138,6 +138,58 @@ class SameNameDifferentFolderTest(unittest.TestCase):
         self.assertEqual(tafel.local_path, os.path.join(self.dir, "GA183", "183-T01.webp"))
 
 
+class EditionLinkFallbackTest(unittest.TestCase):
+    """GA 161's Second Lecture (SOL) links images/161-04.webp beside the page, which
+    404s; the file is served from the volume's own images/ folder."""
+
+    DEAD = "https://rsarchive.org/Lectures/GA161/English/SOL/images/161-04.webp"
+    LIVE = "https://rsarchive.org/Lectures/GA161/images/161-04.webp"
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self._real = urllib.request.urlopen
+        self.addCleanup(setattr, urllib.request, "urlopen", self._real)
+
+    def test_the_volume_url_drops_the_edition_folder(self):
+        self.assertEqual(images.volume_url(self.DEAD), self.LIVE)
+        self.assertEqual(images.volume_url(self.LIVE), "")
+
+    def test_a_dead_edition_link_is_taken_from_the_volume_folder(self):
+        urllib.request.urlopen = FakeNet({self.LIVE: b"figure 4"})
+        seen = []
+        sk = Image(kind=IMAGE_SKETCH, num=4, url=self.DEAD, filename="161-04.webp")
+        images.download_images("161", self.dir, Images(sketches=[sk]), log=seen.append)
+        self.assertEqual(open(sk.local_path, "rb").read(), b"figure 4")
+        self.assertTrue(any("dead link" in m for m in seen))
+
+    def test_the_edition_copy_wins_when_it_exists(self):
+        urllib.request.urlopen = FakeNet({self.DEAD: b"edition", self.LIVE: b"volume"})
+        sk = Image(kind=IMAGE_SKETCH, num=4, url=self.DEAD, filename="161-04.webp")
+        images.download_images("161", self.dir, Images(sketches=[sk]))
+        self.assertEqual(open(sk.local_path, "rb").read(), b"edition")
+
+
+class ConvertedNameTest(unittest.TestCase):
+    """GA 161 serves two drawings as 161-03.webp (First Lecture) and 161-03.png
+    (Thirteenth Lecture); the converted webp must not take the png's name."""
+
+    def test_the_converted_png_keeps_the_source_extension(self):
+        import subprocess
+        d = tempfile.mkdtemp()
+        webp, real_png = os.path.join(d, "161-03.webp"), os.path.join(d, "161-03.png")
+        open(webp, "wb").write(b"w"); open(real_png, "wb").write(b"thirteenth")
+        calls = []
+        real_run = subprocess.run
+        def fake_run(cmd, **kw):
+            calls.append(cmd); open(cmd[-1], "wb").write(b"converted")
+        subprocess.run = fake_run
+        self.addCleanup(setattr, subprocess, "run", real_run)
+        sk = Image(kind=IMAGE_SKETCH, num=3, url="u", filename="161-03.webp", local_path=webp)
+        images.convert_sketches_png(Images(sketches=[sk]))
+        self.assertEqual(sk.local_path, webp + ".png")
+        self.assertEqual(open(real_png, "rb").read(), b"thirteenth")
+
+
 class SolTafelNamesTest(unittest.TestCase):
     """GA 221's SOL pages place blackboard drawings named images/Tafel_N.webp in the
     English text. They are Tafeln, not sketches: listed for the ⟦TEMP-TAFEL⟧ note,

@@ -58,6 +58,13 @@ and run an Open XML SDK validator after a package edit as well as the checks abo
 
 New edits get a new script that imports the shared helpers. Don't re-run an earlier link of the chain.
 
+Before extending a delivered edition, compare the current on-disk DOCX with the last
+delivery. A Word save can renumber relationships and split runs without changing the
+lecture text. Preserve that current version and inspect its actual ornament image
+relationship; the template's `rId11` is not guaranteed in a Word-resaved export. If the
+owner has the source open, produce a separately named expanded edition rather than
+overwriting it.
+
 ## Driving Microsoft Word (AppleScript)
 
 The owner works in Word alongside these sessions. A script once took `active document`, which turned out to be the owner's own open book, and closed it.
@@ -76,6 +83,7 @@ The owner works in Word alongside these sessions. A script once took `active doc
 - `before` is reserved and can't be a variable name.
 - Current Word dictionaries also make `current date`, `waitFor`, and Standard Additions' `do shell script` fail while the render script is compiled. Launch the uniquely named proof copy from Python with `/usr/bin/open -g -a /Applications/Microsoft Word.app`, then keep AppleScript limited to locating, saving, and closing that copy.
 - Listing documents right after `open` can fail with "doesn't understand count". Wait and retry.
+- Resolved comments can still reserve a gray balloon margin in PDF output even when `print revisions` is false. On the uniquely identified proof document's own window, set `show comments` and `show revisions and comments` to false and `revisions view` to `revisions view final` before exporting. Do not change the owner's other windows.
 
 ## rsarchive.org
 
@@ -89,14 +97,24 @@ The owner works in Word alongside these sessions. A script once took `active doc
 - When the index gives only an ordinal title ("First Lecture", "Lecture IV") and the page's `<h3>` adds a theme, the builder uses that heading as the LectureTheme (GA 210 SOL).
 - Lectures of one cycle can share an index title (GA 221 prints three "Moral Motivations and Physical Effectiveness in Human Beings"). The builder and the sketch embedder tell them apart by the date line, so don't make titles unique by hand. An index title cut off mid-word ("…the Day Perso") is completed from the page's `<h3>`; otherwise the index title stands.
 - Original blackboard drawings survive only from 1919 to 1924, so earlier volumes have no `{ga}-T{NN}` boards. GA 150 (1913) has none on rsarchive.org, none on its lecture pages, and no sketches in the German edition. Probe the board URLs before concluding a volume has none: rsarchive.org serves some boards (GA 229 T04–T06) that no page links.
+- Many boards are linked from no page (GA 191: 9 of 14; GA 194: all 21), and a board linked only from another translation's page is missed by a build of the SOL edition (GA 204 T07). Probe both `/GA{n}/images/` and `/GA{n}/German/images/`. Place an unlinked board by the date written on it and the German edition's "Tafel N" margin notes; the two have agreed wherever both exist.
+- GA 346 names its boards by lecture (`346-LL-NN.webp`), which discovery takes for neither sketch nor board. Number them as the German edition's margin notes do, attach them to the catalog by hand, and give the images in the board-PDF context file.
+- A few volumes name a lecture page by its date alone (`19240905.html`, GA 346), without the usual two-digit sequence; the GA index parser reads both. GA 266/I lives at `/Lectures/GA266I/`, which the GA-number normaliser reduces to 266.
 - SOL names some volumes' boards `images/Tafel_{N}.webp` (GA 221) instead of `{ga}-T{NN}`. They are Tafeln too, saved as `{ga}-T{NN}`.
 - Newer SOL pages place the blackboard drawings (`{ga}-T{NN}`) inline in the text. They are still downloaded and not embedded, and the docx marks each position with an italic `[illustration: …]` line under the lecture's ⟦TEMP-TAFEL⟧ note.
 - `--edition` matches the folder of each row's *book* link. Some SOL rows link the GA index itself (GA 177, GA 183), so that edition is named `GA183`, not `SOL`; the error message lists the names it accepts.
 - A sketch without an explicit width prints at its web size (1 px = 1/96 in), at most 10 cm, so a 57-pixel symbol is not blown up to the full width. A sketch set directly above its label ("Fig. 13") keeps with it (`keepNext`).
 - Image names: `{ga}-{NN}` is an inline sketch, which is embedded. `{ga}-T{NN}` is a blackboard drawing (Tafel), which is downloaded, not embedded.
 - One GA can use the same sketch name for two drawings: GA 183's `/GA183/images/183-01.webp` and `/GA183/English/SOL/images/183-01.webp` differ. A relative `src` resolves beside the lecture page, and edition-level sketches are cached in `rsarchive_tafeln/GA{n}/<edition path>/`.
+- A relative sketch link can point at a file the edition folder lacks: GA 161's Second Lecture links `English/SOL/images/161-04.webp`, which is a 404, but the drawing is at `/GA161/images/`. After rsarchive.org and the mirror fail, the downloader takes the volume folder's file of the same name and logs it. Check that it is the drawing the text describes.
+- The same stem can name two drawings in different formats: GA 161's `161-03.webp` (First Lecture) and `161-03.png` (Thirteenth Lecture) differ. A converted sketch is therefore saved as `<name>.webp.png`, not `<name>.png`. The EPUB builder still names its copies `stem + ".png"`, so the two can collide there.
 - Essays live under `/Articles/GA{n}/`, not `/Lectures/`. `docx --url` looks an essay up in that contents page, whose table gives No., Title, Date and Journal (rows without `<tr>`). An essay page has no `div.contentBegins`: its text is in `div.English` under an `<h3>`, with the German in `div.German`. An essay gets no "Nth of K lectures" line, and its date line names the journal ("January 14, 1893 in Die Zukunft 2, 16").
 - Fetch politely (the toolkit's `fetch.polite`). Cache pages you will read more than once.
+
+- Some local Jekyll Markdown exports contain only YAML catalogue metadata. Inspect the
+  body before treating one as an English text witness. Search the corresponding local
+  DOCX as well; a metadata-only Markdown file does not establish that the full English
+  translation is unavailable.
 
 ## Registering a volume in the catalog
 
@@ -132,4 +150,5 @@ Every GA volume added to the project goes into `catalog.db` in every respect exc
 - Before adapting a batch script, replace hard-coded volume paths, lecture counts, and paragraph indices with explicit inputs. Anchor edits to expected source text and hashes. Do not run a prior volume’s integration or repair scripts unchanged. Use the current package-writing and verification rules above.
 - Import contextual terminology into the master workbook with source records and exact examples. Keep imported or provisional status until reviewed; a prior volume’s translation does not automatically apply to another volume.
 - For an EPUB, verify reading-order text against the approved document, chapter navigation, note links and return links, all illustrations and translated keys, and EPUBCheck results.
+- In a finished-DOCX EPUB conversion, repeated use does not prove that an image is decorative: a genuine sketch can recur three times. Identify the actual chapter ornament from its relationship and image content, and compare every source illustration placement. Preserve continuous note identifiers and note emphasis explicitly; the current conversion defaults renumber notes per chapter and flatten note formatting. Recognize `LectureDate` as the styled date line and preserve original German verse emphasis when applying generic verse CSS.
 - Regenerable page renders may be removed after explicit authorization and verification of a restorable copy. Retain a deletion manifest with hashes and restore paths, the source document, renderer information, and QA decisions.

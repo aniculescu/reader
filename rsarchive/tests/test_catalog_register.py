@@ -203,6 +203,20 @@ class IndexCreditTest(unittest.TestCase):
         self.assertEqual([r.city for r in rows[3:]], ["Dornach", "Dornach", "Mannheim"])
 
 
+class IndexHrefTest(unittest.TestCase):
+    def test_a_lecture_named_by_its_date_alone_is_read(self):
+        index = """<html><body><h2>The Apocalypse<br/><small>GA 346</small></h2>
+<table class="gaTable">
+<td>1.</td><td><a href="/Lectures/GA346/English/SOL/19240905.html">First Lecture</a></td>
+<td><a href="/Lectures/GA346/">The Apocalypse</a><br/><small>Steiner Online Library</small></td>
+<td>5 Sep 1924</td><td>Dornach</td>
+<td>2.</td><td><a href="/Lectures/GA346/English/SOL/1924.html">Contents</a></td>
+<td><a href="/Lectures/GA346/">The Apocalypse</a></td><td></td><td></td>
+</table></body></html>"""
+        rows = fetch.parse_ga_index("346", index, "https://rsarchive.org/Lectures/GA346/")
+        self.assertEqual([(r.title, r.date_iso) for r in rows], [("First Lecture", "1924-09-05")])
+
+
 class DocxCatalogFlagTest(unittest.TestCase):
     def run_docx(self, *argv):
         args = cli.build_parser().parse_args(["docx", "--out", "x.docx", *argv])

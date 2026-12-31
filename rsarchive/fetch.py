@@ -142,7 +142,9 @@ def polite(call, what: str = "", *, attempts: int = None, log=lambda m: None):
 
 
 # A real single-lecture href: 8-digit date, optional edition letter, 2-digit index.
-_LECTURE_HREF_RE = re.compile(r"/\d{8}[a-z]?\d{2}\.html$")
+# A lecture page is named by its date, usually with a two-digit sequence
+# (19220101p01.html); a few volumes (GA 346) name it by the date alone (19240905.html).
+_LECTURE_HREF_RE = re.compile(r"/\d{8}[a-z]?(?:\d{2})?\.html$")
 # 8-digit date prefix inside an href / path.
 _DATE8_RE = re.compile(r"/(\d{8})")
 # The GA{n} path segment (n may carry a lowercase edition letter, e.g. GA089a).
