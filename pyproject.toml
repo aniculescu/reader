@@ -52,7 +52,7 @@ extend-exclude = [
     "sylva-sylvarum", "temp_translations", "exports", "rsarchive_tafeln",
     "temp_covers", "node_modules", ".private", "ocr-books",
     # legacy root scripts, superseded by rsarchive (to be reviewed, issue #8)
-    "generate-tafel-pdf.py", "get-lecture-images.py", "rs-md.py", "test-get-lecture-images.py",
+    "generate-tafel-pdf.py", "get-lecture-images.py",
 ]
 
 [tool.ruff.lint]
