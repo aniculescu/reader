@@ -27,7 +27,6 @@ The core needs only `beautifulsoup4`. The other dependencies are optional extras
 | `tafel`, `ocr` | `tafel-pdf` and its `--ocr` / `--translate` |
 | `llm` | catalog tagging proposals |
 | `schema` | lectures.json validation |
-| `legacy` | `get-lecture-images.py` |
 | `edition` | the local per-book edition scripts |
 | `ocrbook` | `uv run ocrbook …` (also needs Tesseract; Pandoc to build) |
 

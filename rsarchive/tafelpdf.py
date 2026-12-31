@@ -51,12 +51,12 @@ keep context files with the volume's private working data, not in this repositor
 
 For each GA volume the boards come from, in order:
   1. the catalog's ``tafeln`` table, joined to its lecture (title, date, city);
-  2. ``rsarchive_tafeln/GA<n>/metadata.json`` (written by ``get-lecture-images.py``), for
+  2. ``rsarchive_tafeln/GA<n>/metadata.json`` (written by ``rsarchive images``), for
      boards, or extra lectures of a board, the catalog lacks;
   3. image files ``<ga>-T<NN>.<ext>`` in that folder that neither lists, without lecture
      data.
 Collecting is stdlib and offline. Images are downloaded beforehand with
-``rsarchive images --ga N`` or ``get-lecture-images.py``.
+``rsarchive images --ga N --out-dir rsarchive_tafeln``.
 
 OCR is opt-in: ``--ocr`` reads the board's German text locally with Tesseract
 (``pytesseract``). ``--translate`` also adds an English column through Google Translate

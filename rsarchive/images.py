@@ -230,6 +230,114 @@ def download_images(ga: str, out_dir: str, images: Images,
     return images
 
 
+# ---------------------------------------------------------------------- tafel metadata
+#
+# ``GA{ga}/metadata.json`` lists a volume's blackboard drawings and every lecture row
+# (one per edition) whose page shows each board. ``tafelpdf.collect`` reads it for the
+# boards and lectures the catalog lacks. The format is the one the old root script
+# ``get-lecture-images.py`` wrote:
+#
+#     [{"tafel_number": 1, "image_url": "...", "ga": 207, "local_path": "...",
+#       "lectures": [{"lecture_title", "book_title", "date", "location"}, ...]}, ...]
+#
+# Existing files also carry hand-added fields (``evidence``, ``note``,
+# ``english_local_path``), so a write merges into the file and never replaces it.
+
+TAFEL_METADATA = "metadata.json"
+_APPEARANCE_KEYS = ("lecture_title", "book_title", "date", "location")
+
+
+def _appearance_key(lecture: dict) -> tuple:
+    date = lecture.get("date") or ""
+    return (lecture.get("lecture_title") or "", lecture.get("book_title") or "",
+            "" if date == "Unknown" else date)
+
+
+def record_tafeln(boards: dict, ga: str, entry, tafeln) -> dict:
+    """Add the lecture row ``entry`` (an :class:`~rsarchive.fetch.IndexEntry`) to each
+    board in ``tafeln`` that its page shows. ``boards`` maps tafel number to a
+    metadata record and is returned, mutated; a row is listed once per board."""
+    appearance = {"lecture_title": getattr(entry, "title", "") or "",
+                  "book_title": getattr(entry, "book_title", "") or "",
+                  "date": getattr(entry, "date_iso", "") or "",
+                  "location": getattr(entry, "city", "") or ""}
+    for img in tafeln:
+        board = boards.setdefault(img.num, {
+            "tafel_number": img.num, "image_url": img.url, "lectures": [],
+            "ga": int(ga) if str(ga).isdigit() else str(ga)})
+        if img.local_path and not board.get("local_path"):
+            board["local_path"] = img.local_path
+        if _appearance_key(appearance) not in {_appearance_key(a) for a in board["lectures"]}:
+            board["lectures"].append(appearance)
+    return boards
+
+
+def _lectures_of(item: dict) -> list:
+    """An existing record's lectures; an old lecture-centric record is its own one."""
+    if isinstance(item.get("lectures"), list):
+        return item["lectures"]
+    own = {k: item[k] for k in _APPEARANCE_KEYS if k in item}
+    return [own] if own.get("lecture_title") else []
+
+
+def write_tafel_metadata(ga: str, out_dir: str, boards: dict) -> Optional[str]:
+    """Merge ``boards`` (from :func:`record_tafeln`) into ``out_dir/GA{ga}/metadata.json``.
+
+    Boards and lecture rows already in the file are kept with all their fields; new
+    boards are added, new lecture rows appended to their board, and ``image_url`` /
+    ``local_path`` filled only where missing. Boards come out in tafel order. Returns
+    the path, or ``None`` when there is nothing to write. Raises ``ValueError`` when the
+    existing file is not a JSON list, rather than overwrite what it holds.
+    """
+    if not boards:
+        return None
+    import json
+
+    path = os.path.join(out_dir, f"GA{ga}", TAFEL_METADATA)
+    merged: dict = {}
+    extra: list = []                       # records without a usable tafel number
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            existing = json.load(f)
+        if not isinstance(existing, list):
+            raise ValueError(f"{path}: expected a JSON list of boards")
+        for item in existing:
+            try:
+                num = int(item.get("tafel_number") or 0)
+            except (AttributeError, TypeError, ValueError):
+                num = 0
+            if num and num not in merged:
+                merged[num] = item
+            else:
+                extra.append(item)
+    for num, board in boards.items():
+        old = merged.get(num)
+        if old is None:
+            merged[num] = board
+            continue
+        lectures = _lectures_of(old)
+        known = {_appearance_key(a) for a in lectures}
+        for a in board["lectures"]:
+            if _appearance_key(a) not in known:
+                lectures.append(a)
+                known.add(_appearance_key(a))
+        old["lectures"] = lectures
+        for field in ("image_url", "local_path"):
+            if board.get(field) and not old.get(field):
+                old[field] = board[field]
+    text = json.dumps([merged[n] for n in sorted(merged)] + extra, indent=2, ensure_ascii=False)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return path                # unchanged: leave the file (and its mtime) alone
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    return path
+
+
 def convert_sketches_png(images: Images) -> Images:
     """Convert each downloaded sketch webp -> png (via macOS ``sips``) so Word can embed
     it, updating ``local_path`` to the png. No-op for sketches already png or unconverted.

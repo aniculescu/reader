@@ -6,8 +6,8 @@ metadata file a future JavaScript viz will read to show interconnections between
 
 It supersedes the old TypeScript scraper (removed from the repo) and ports the hard-won
 edge cases from the proven scripts in `~/.claude/scripts/` (`add_lecture.py`,
-`add_illustration.py`, `add_tafel_notes.py`, `remove_lecture.py`) and
-`../get-lecture-images.py`.
+`add_illustration.py`, `add_tafel_notes.py`, `remove_lecture.py`) and the old
+`get-lecture-images.py` board downloader (also removed).
 
 ---
 
@@ -33,7 +33,7 @@ RSArchive inputs share one data model: `rsarchive.models.Lecture`. Modules eithe
 No project install is required. The network/HTML modules (`fetch.py`, `images.py`,
 `cycles.py`) need `beautifulsoup4`, imported only when a page is parsed; fetching uses
 stdlib `urllib`, so `requests` is optional. They declare it inline in the
-[uv](https://docs.astral.sh/uv/) script style, mirroring `../get-lecture-images.py`:
+[uv](https://docs.astral.sh/uv/) script style:
 
 ```python
 # /// script

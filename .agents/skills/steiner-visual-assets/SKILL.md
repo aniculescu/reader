@@ -46,7 +46,9 @@ The input is either a GA number, or images the user supplies together with conte
 file; the schema is in the docstring of `rsarchive/tafelpdf.py`.
 
 1. **Gather every board.**
-   - From a GA number: `rsarchive images --ga N`. Lecture pages do not always link every
+   - From a GA number: `rsarchive images --ga N --out-dir rsarchive_tafeln`. It downloads
+     the boards and merges each board's lecture rows into `GA<n>/metadata.json`, keeping
+     any fields added there by hand. Lecture pages do not always link every
      board, so request the gaps and the next number past the last
      (`/Lectures/GA{n}/German/images/{n}-T{NN}.webp`). A 200 from rsarchive.org is an
      unlinked board; a mirror that answers 200 to everything proves nothing. Give an

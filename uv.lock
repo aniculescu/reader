@@ -1272,10 +1272,6 @@ edition = [
     { name = "pypdf" },
     { name = "python-docx" },
 ]
-legacy = [
-    { name = "requests" },
-    { name = "tqdm" },
-]
 llm = [
     { name = "anthropic" },
 ]
@@ -1322,10 +1318,8 @@ requires-dist = [
     { name = "pytesseract", marker = "extra == 'ocr'", specifier = ">=0.3.10" },
     { name = "python-docx", marker = "extra == 'edition'", specifier = ">=1.1" },
     { name = "reportlab", marker = "extra == 'tafel'", specifier = ">=4.0" },
-    { name = "requests", marker = "extra == 'legacy'", specifier = ">=2.31" },
-    { name = "tqdm", marker = "extra == 'legacy'", specifier = ">=4.66" },
 ]
-provides-extras = ["pdf", "tafel", "ocr", "llm", "schema", "legacy", "ocrbook", "edition"]
+provides-extras = ["pdf", "tafel", "ocr", "llm", "schema", "ocrbook", "edition"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1384,18 +1378,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/46/58/8c37dea7bbf769b20d58e7ace7e5edfe65b849442b00ffcdd56be88697c6/tabulate-0.10.0.tar.gz", hash = "sha256:e2cfde8f79420f6deeffdeda9aaec3b6bc5abce947655d17ac662b126e48a60d", size = 91754, upload-time = "2026-03-04T18:55:34.402Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/99/55/db07de81b5c630da5cbf5c7df646580ca26dfaefa593667fc6f2fe016d2e/tabulate-0.10.0-py3-none-any.whl", hash = "sha256:f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3", size = 39814, upload-time = "2026-03-04T18:55:31.284Z" },
-]
-
-[[package]]
-name = "tqdm"
-version = "4.70.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl", hash = "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73", size = 80199, upload-time = "2026-09-11T07:25:14.599Z" },
 ]
 
 [[package]]

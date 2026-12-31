@@ -14,7 +14,6 @@ tafel = ["Pillow>=10.0", "reportlab>=4.0"]           # tafel-pdf
 ocr = ["pytesseract>=0.3.10", "deep-translator>=1.11"]  # tafel-pdf --ocr / --translate
 llm = ["anthropic>=0.40"]                            # catalog tagging proposals
 schema = ["jsonschema>=4.0"]                         # lectures.json validation
-legacy = ["requests>=2.31", "tqdm>=4.66"]            # get-lecture-images.py at the repo root
 ocrbook = ["Pillow>=10.0", "numpy>=1.26"]           # ocrbook: scanned books (plus Tesseract, Pandoc)
 edition = [                                          # the local per-book edition scripts
     "lxml>=5.0",
@@ -52,7 +51,7 @@ extend-exclude = [
     "sylva-sylvarum", "temp_translations", "exports", "rsarchive_tafeln",
     "temp_covers", "node_modules", ".private", "ocr-books",
     # legacy root scripts, superseded by rsarchive (to be reviewed, issue #8)
-    "generate-tafel-pdf.py", "get-lecture-images.py",
+    "generate-tafel-pdf.py",
 ]
 
 [tool.ruff.lint]

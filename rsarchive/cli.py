@@ -502,6 +502,7 @@ def cmd_images(args) -> int:
     total = 0
     for ga in ga_list:
         entries = fetch.resolve_ga(ga, timeout=args.timeout)
+        boards: dict = {}
         for entry in entries:
             html = fetch.fetch_html(entry.url, timeout=args.timeout)
             found = images.discover_images(entry, html)
@@ -509,10 +510,14 @@ def cmd_images(args) -> int:
             if n and not args.metadata_only:
                 images.download_images(str(ga), args.out_dir, found,
                                        overwrite=args.overwrite, timeout=args.timeout)
+            images.record_tafeln(boards, str(ga), entry, found.tafeln)
             if n:
                 total += n
                 print(f"  GA{ga} {entry.title}: {len(found.sketches)} sketch(es), "
                       f"{len(found.tafeln)} tafel(n)")
+        path = images.write_tafel_metadata(str(ga), args.out_dir, boards)
+        if path:
+            print(f"  GA{ga}: {len(boards)} board(s) in {path}")
     print(f"Discovered {total} image(s).")
     return 0
 
@@ -743,7 +748,7 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("--end-ga", help="optional upper bound for a GA range")
     im.add_argument("--out-dir", required=True, help="download directory")
     im.add_argument("--metadata-only", action="store_true",
-                    help="discover only; do not download")
+                    help="discover and write GA<n>/metadata.json only; do not download")
     im.add_argument("--overwrite", action="store_true")
     im.set_defaults(func=cmd_images)
 
