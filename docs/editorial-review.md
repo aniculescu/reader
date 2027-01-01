@@ -29,3 +29,24 @@ The items file is a JSON object with `title`, optional `description`, and an
 `items` array. Each item requires a unique `id` and may provide `title`,
 `category`, `locus`, `german`, `current`, `proposed`, and `rationale` strings.
 No source text is built into the generic app.
+
+## Catalog review
+
+The same server reviews proposed catalog entries (references, theme tags, document
+links and volume subjects):
+
+```sh
+uv run python scripts/editorial_review_server.py --catalog
+```
+
+Open `http://127.0.0.1:8765/catalog`. A tab bar links it to the word choices; add
+`--items` and `--decisions` to load a set. Unlike wording decisions, which only
+go to the ledger, a catalog decision is written to `catalog.db` immediately, and can be
+set back to proposed. The status list also shows approved, rejected or all entries, and
+the "By volume" tab
+gathers each volume's subjects and themes, split into books (GA 1–28), articles (29–46)
+and lectures (51–354). Elsewhere each card opens a panel of the themes and subjects its volume already has. A reference with no target cannot be approved: give it a GA or a
+lecture id. To add a subject to a volume, or a theme to some of its lectures, use the form at the
+foot of its "By volume" card (type the GA number to open a volume that has nothing
+yet). Hand additions are saved as approved. A book takes
+subjects only; each shows the chapter or part its evidence names, or "Whole book". Afterwards refresh the public snapshot with `uv run rsarchive catalog dump`.

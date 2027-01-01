@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catalog review</title>
+  <style>
+    :root{color-scheme:light;--ink:#182b31;--muted:#607176;--line:#d6dedc;--paper:#f6f5f0;--card:#fffefa;--blue:#185b72;--green:#176549;--red:#9b3c35;--gold:#c9973e}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    header{background:#183e48;color:white;padding:32px max(24px,calc((100vw - 1100px)/2));border-bottom:5px solid var(--gold)}
+    header .eyebrow{text-transform:uppercase;letter-spacing:.16em;font-size:.75rem;color:#b9d3d8;font-weight:700;margin:0 0 5px}
+    h1{font:normal clamp(2rem,5vw,3.1rem)/1.12 Georgia,serif;margin:0 0 12px}header p{max-width:740px;margin:0;color:#d8e7e7}
+    main{max-width:1150px;margin:auto;padding:28px 24px 80px}.topline{display:flex;gap:20px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:20px}
+    .summary{font-weight:700;font-size:1.1rem}.subtle{color:var(--muted);font-size:.88rem}.progress{height:9px;background:#e0e7e4;border-radius:99px;overflow:hidden;margin:10px 0 0;width:min(500px,80vw)}.progress span{display:block;background:var(--green);height:100%;transition:width .25s}
+    .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:15px;background:#ebefec;border:1px solid var(--line);border-radius:12px;margin-bottom:20px}
+    input[type=search]{border:1px solid #b9c7c5;border-radius:8px;padding:10px 12px;font:inherit;min-width:220px;flex:1;background:white;color:var(--ink)}
+    button,.export{border:1px solid #aebfbb;background:#fff;color:var(--ink);border-radius:8px;padding:9px 13px;font:inherit;font-size:.92rem;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+    button:hover,.export:hover{border-color:var(--blue);background:#edf5f6}button:focus-visible,.export:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #71b5c6;outline-offset:2px}
+    .filter[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}.export{background:#fdf4df;border-color:#c9ae71}
+    .items{display:grid;gap:18px}.card{background:var(--card);border:1px solid var(--line);border-left:5px solid #b5c3c0;border-radius:12px;box-shadow:0 3px 14px #183e480c;padding:22px 24px}
+    .card.approved{border-left-color:var(--green)}.card.rejected{border-left-color:var(--red)}.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;flex-wrap:wrap}
+    .id{font-weight:800;letter-spacing:.035em;color:var(--blue)}.meta{color:var(--muted);font-size:.9rem;margin-top:3px}.status{border-radius:100px;padding:4px 11px;font-size:.78rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;background:#e9edec;color:#536463}.status.approved{background:#dff0e6;color:var(--green)}.status.rejected{background:#f9e5e2;color:var(--red)}
+    h2{font:normal 1.35rem/1.25 Georgia,serif;margin:16px 0 7px}.rationale{margin:0 0 18px}.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:15px 0}.box{border:1px solid var(--line);border-radius:9px;padding:13px 15px;background:#f8f9f6}.box.proposed{background:#eef7f3;border-color:#bbd8c8}.label{display:block;text-transform:uppercase;letter-spacing:.1em;font-size:.7rem;font-weight:800;color:var(--muted);margin-bottom:8px}.quote{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:Georgia,serif;font-size:1rem;line-height:1.55}.source{background:#f4f0e6;border:1px solid #dfd5c0;border-radius:9px;padding:13px 15px;margin:15px 0}.source .quote{font-size:.94rem}
+    .review{border-top:1px solid var(--line);margin-top:18px;padding-top:17px}.review label{display:block;font-weight:700;margin-bottom:7px}.review textarea{display:block;width:100%;min-height:74px;resize:vertical;border:1px solid #b9c7c5;border-radius:8px;background:white;color:var(--ink);padding:10px 12px;font:inherit}.actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:11px}.actions .approve{background:#e4f3e9;color:#145d40;border-color:#a9d4b9}.actions .reject{background:#fbe9e7;color:#913c36;border-color:#e4bcb6}.actions .approve:hover{background:#cce9d7}.actions .reject:hover{background:#f7d4cf}.saved{font-size:.83rem;color:var(--muted);margin-left:auto}
+    .empty{padding:50px 20px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}.error{background:#fff0ed;border:1px solid #e2b9b2;border-radius:9px;padding:12px;color:#812b27;margin-bottom:16px}footer{margin-top:28px;color:var(--muted);font-size:.86rem}
+    @media(max-width:670px){.comparison{grid-template-columns:1fr}.card{padding:18px}.toolbar{align-items:stretch}.toolbar input{min-width:100%}.saved{width:100%;margin-left:0}}
+    select,input.small{border:1px solid #b9c7c5;border-radius:8px;padding:9px 11px;font:inherit;background:#fff;color:var(--ink)}input.small{width:110px}
+    mark{background:#fbe6b0;color:inherit}.title{font:normal 1.15rem/1.3 Georgia,serif;margin:10px 0 6px;overflow-wrap:anywhere}.pager{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:20px}.fail{color:var(--red);font-size:.88rem}
+    .kind{border-radius:99px;padding:2px 10px;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin-left:8px}.kind.books{background:#e7defa;color:#4b2e83}.kind.articles{background:#fdeccb;color:#7a4b00}.kind.lectures{background:#dbedf5;color:#0f4c66}.kind.other{background:#e9edec;color:#536463}
+    [hidden]{display:none!important}.row{border-top:1px solid var(--line);padding:10px 0}.scope{display:inline-block;margin:4px 0;font-size:.85rem;font-weight:700;color:#4b2e83}.row .actions{margin-top:6px}h3.group{font:normal 1.5rem/1.2 Georgia,serif;margin:22px 0 4px}
+    details{margin:12px 0;border:1px solid var(--line);border-radius:9px;padding:10px 14px}summary{cursor:pointer;font-weight:700}details ul{margin:6px 0 12px;padding-left:20px}details li{margin-bottom:4px}details .status{margin-left:6px;font-size:.68rem;padding:2px 8px}
+  </style>
+</head>
+<body>
+  <header><nav style="margin-bottom:16px"><a href="/words" style="color:#b9d3d8;margin-right:18px">Word choices</a><a href="/catalog" aria-current="page" style="color:#fff;font-weight:700">Catalog</a></nav><p class="eyebrow">Editorial decision ledger</p><h1>Catalog review</h1><p>Approve or reject proposed catalog entries. Each decision saves to catalog.db at once and can be undone.</p></header>
+  <main>
+    <div id="error" role="alert" hidden></div>
+    <div class="toolbar" role="group" aria-label="Queue" id="kinds"></div>
+    <div class="toolbar">
+      <select id="category" aria-label="Kind of volume"><option value="">Books, articles, lectures</option><option value="books">Books (GA 1–28)</option><option value="articles">Articles (GA 29–46)</option><option value="lectures">Lectures (GA 51–354)</option><option value="other">Other numbers</option></select>
+      <select id="status" aria-label="Status"><option value="proposed">Proposed</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All statuses</option></select>
+      <input id="ga" class="small" placeholder="GA" title="Type a GA number to open any volume and add to it" aria-label="GA number">
+      <input id="search" type="search" placeholder="Search…" aria-label="Search entries">
+      <button id="approve-page" class="actions approve" type="button">Approve all on this page</button>
+    </div>
+    <div id="summary" class="summary"></div>
+    <div id="items" class="items" style="margin-top:14px" aria-live="polite"></div>
+    <div class="pager"><button id="previous" type="button">Previous</button><span id="range" class="subtle"></span><button id="next" type="button">Next</button></div>
+    <footer>When you finish, run <code>uv run rsarchive catalog dump</code> to refresh the public snapshot. Document links and volume subjects stay out of it.</footer>
+  </main>
+  <script>
+    const names={refs:'References',tags:'Theme tags',documents:'Documents',volume_subjects:'Volume subjects'};
+    const state={kind:'volumes',status:'proposed',category:'',ga:'',q:'',offset:0,total:0,items:[]};
+    const labels={books:'Book',articles:'Articles',lectures:'Lectures',other:'Other'};
+    const kindBadge=c=>el('span',`kind ${c}`,labels[c]);
+    const $=id=>document.getElementById(id);
+    function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
+    function fail(message){const box=$('error');box.hidden=!message;box.className='error';box.textContent=message}
+    async function api(path,options){const response=await fetch(path,options);const value=await response.json();if(!response.ok)throw Error(value.error||`HTTP ${response.status}`);return value}
+    const send=(body,kind=state.kind)=>api('/api/catalog/decision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,...body})});
+    function marked(text,hint){const p=el('p','quote');const at=hint?text.indexOf(hint):-1;if(at<0){p.textContent=text;return p}p.append(text.slice(0,at),el('mark','',hint),text.slice(at+hint.length));return p}
+    async function counts(){const c=await api('/api/catalog/counts');const bar=$('kinds');bar.replaceChildren();for(const [kind,name] of Object.entries({volumes:'By volume',...names})){const b=el('button','filter',kind in c?`${name} (${c[kind]})`:name);b.type='button';b.setAttribute('aria-pressed',String(kind===state.kind));b.onclick=()=>{state.kind=kind;state.offset=0;load()};bar.append(b)}}
+    let request=0;
+    async function load(){
+      const mine=++request;
+      try{
+        const filters={status:state.status,category:state.category,ga:state.ga,q:state.q};
+        if(state.kind==='volumes'){
+          const value=await api('/api/catalog/by-volume?'+new URLSearchParams(filters));
+          if(mine!==request)return;
+          fail('');renderVolumes(value);await counts();return;
+        }
+        $('previous').hidden=$('next').hidden=false;
+        const value=await api('/api/catalog/queue?'+new URLSearchParams({kind:state.kind,...filters,offset:state.offset}));
+        if(mine!==request)return;
+        if(!value.items.length&&state.offset){state.offset=Math.max(0,state.offset-50);return load()}
+        state.items=value.items;state.total=value.total;fail('');render();await counts();
+      }catch(error){fail(`Could not load the queue: ${error.message}`)}
+    }
+    function render(){
+      $('summary').textContent=`${state.total} ${state.status==='all'?'':state.status+' '}${names[state.kind].toLowerCase()}`;
+      $('range').textContent=state.total?`${state.offset+1}–${state.offset+state.items.length} of ${state.total}`:'';
+      $('previous').disabled=!state.offset;$('next').disabled=state.offset+state.items.length>=state.total;
+      $('approve-page').hidden=state.status!=='proposed'||!state.items.some(i=>!i.needs_target);
+      const target=$('items');target.replaceChildren();
+      for(const item of state.items)target.append(card(item));
+      if(!state.items.length)target.append(el('div','empty','Nothing here.'));
+    }
+    const badge=status=>el('span',`status ${status}`,status);
+    function listing(heading,rows){
+      const box=el('div');box.append(el('span','label',heading));
+      if(!rows.length){box.append(el('p','subtle','None recorded.'));return box}
+      const ul=el('ul');for(const row of rows)ul.append(row);box.append(ul);return box;
+    }
+    function fill(box,v){
+      const subjects=v.subjects.map(s=>{const li=el('li');li.append(el('strong','',s.name),badge(s.status));if(s.scope)li.append(el('div','scope',s.scope));if(s.note)li.append(el('div','subtle',s.note));return li});
+      const themes=v.themes.map(t=>{const li=el('li');li.append(el('strong','',t.name));if(t.description)li.append(el('div','subtle',t.description));const ul=el('ul');for(const l of t.lectures){const row=el('li','',`${l.title}, ${l.date||'n.d.'}`);row.append(badge(l.status));ul.append(row)}li.append(ul);return li});
+      box.replaceChildren(el('div','meta',v.title),listing('Volume subjects',subjects),...(v.category==='books'?[]:[listing('Lecture themes',themes)]));
+    }
+    function volumePanel(ga,category){
+      const panel=el('details');const box=el('div','',"Loading…");panel.append(el('summary','',category==='books'?`Subjects in GA ${ga}`:`Themes and subjects in GA ${ga}`),box);
+      panel.addEventListener('toggle',async()=>{if(!panel.open)return;try{fill(box,await api('/api/catalog/volume?'+new URLSearchParams({ga})))}catch(error){box.textContent=error.message}});
+      return panel;
+    }
+    function decisions(entries,kind){
+      // One set of buttons for a subject, or for every lecture a theme tags in this volume.
+      const actions=el('div','actions');const message=el('span','fail');
+      for(const [caption,status,cls] of [['Approve','approved','approve'],['Reject','rejected','reject'],['Back to proposed','proposed','']]){
+        if(entries.every(e=>e.status===status))continue;
+        const b=el('button',cls,caption);b.type='button';
+        b.onclick=async()=>{b.disabled=true;try{for(const e of entries)await send({key:e.key,status},kind);await load()}catch(error){message.textContent=error.message;b.disabled=false}};
+        actions.append(b);
+      }
+      actions.append(message);return actions;
+    }
+    function addForm(ga,category){
+      const book=category==='books';
+      const panel=el('details');panel.append(el('summary','',book?`Add a subject to GA ${ga}`:`Add a subject or theme to GA ${ga}`));
+      const body=el('div');panel.append(body);
+      panel.addEventListener('toggle',async()=>{
+        if(!panel.open||body.childNodes.length)return;
+        try{
+          const c=await api('/api/catalog/choices?'+new URLSearchParams({ga}));
+          const level=el('select');level.setAttribute('aria-label','Add as');for(const [v,t] of [['volume','Volume subject'],['lecture','Lecture theme']]){const o=el('option','',t);o.value=v;level.append(o)}
+          const name=el('input');name.type='search';name.placeholder='Choose a subject or type a new one';name.setAttribute('aria-label','Subject or theme');name.setAttribute('list',`subjects-${ga}`);
+          const list=el('datalist');list.id=`subjects-${ga}`;for(const s of c.subjects){const o=el('option');o.value=s;list.append(o)}
+          const chapter=el('input');chapter.type='search';chapter.placeholder='Chapter (blank = whole book)';chapter.setAttribute('aria-label','Chapter');
+          const note=el('input');note.type='search';note.placeholder='Note (optional)';note.setAttribute('aria-label','Note');
+          const lectures=el('div');lectures.hidden=true;lectures.style.cssText='max-height:260px;overflow:auto;margin-top:10px';
+          for(const l of c.lectures){const row=el('label');row.style.display='block';const box=el('input');box.type='checkbox';box.value=l.id;row.append(box,` ${l.title}, ${l.date||'n.d.'} (${l.edition.replace(/^English\//,'')||'GA'})`);lectures.append(row)}
+          if(!c.lectures.length)lectures.append(el('p','subtle','This volume has no lecture entries.'));
+          level.onchange=()=>{lectures.hidden=level.value!=='lecture'};
+          const message=el('span','fail');const button=el('button','approve','Add as approved');button.type='button';
+          button.onclick=async()=>{
+            const body={add:name.value.trim(),ga,note:note.value.trim()};
+            if(book)body.chapter=chapter.value.trim();
+            if(!body.add){message.textContent='Enter a name.';return}
+            if(level.value==='lecture'){body.lecture_ids=[...lectures.querySelectorAll('input:checked')].map(b=>Number(b.value));if(!body.lecture_ids.length){message.textContent='Tick at least one lecture.';return}}
+            button.disabled=true;
+            try{await send(body,'add');state.kind='volumes';state.ga=ga;$('ga').value=ga;state.status='all';$('status').value='all';await load()}
+            catch(error){message.textContent=error.message;button.disabled=false}
+          };
+          const line=el('div','actions');line.append(...(book?[name,chapter]:[level,name]),note,list);const last=el('div','actions');last.append(button,message);
+          body.append(line,lectures,last);
+        }catch(error){body.textContent=error.message}
+      });
+      return panel;
+    }
+    function volumeCard(v){
+      const node=el('article','card');const head=el('div','id',`GA ${v.ga}`);head.append(kindBadge(v.category));
+      node.append(head,el('h2','title',v.title));
+      node.append(el('span','label',`Volume subjects (${v.subjects.length})`));
+      for(const s of v.subjects){const row=el('div','row');const name=el('strong','',s.name);row.append(name,badge(s.status));if(s.scope)row.append(el('div','scope',s.scope));row.append(el('div','subtle',s.note),decisions([s],'volume_subjects'));node.append(row)}
+      if(!v.subjects.length)node.append(el('p','subtle','None.'));
+      if(v.category==='books'){node.append(addForm(v.ga,v.category));return node}
+      node.append(el('span','label',`Lecture themes (${v.themes.length})`));
+      for(const t of v.themes){
+        const row=el('div','row');const n=t.lectures.length;row.append(el('strong','',`${t.name} · ${n} lecture${n===1?'':'s'}`));
+        const more=el('details');more.append(el('summary','','Lectures and evidence'));
+        for(const l of t.lectures){const item=el('div','row');item.append(el('div','',l.title),badge(l.status),el('div','subtle',l.note),decisions([l],'tags'));more.append(item)}
+        row.append(more,decisions(t.lectures,'tags'));node.append(row);
+      }
+      if(!v.themes.length)node.append(el('p','subtle','None.'));
+      node.append(addForm(v.ga,v.category));
+      return node;
+    }
+    function renderVolumes(value){
+      $('summary').textContent=`${value.total} volumes with ${state.status==='all'?'':state.status+' '}subjects or themes`;
+      $('range').textContent='';$('previous').hidden=$('next').hidden=true;$('approve-page').hidden=true;
+      const target=$('items');target.replaceChildren();
+      const headings={books:'Books (GA 1–28)',articles:'Articles (GA 29–46)',lectures:'Lectures (GA 51–354)',other:'Other numbers'};
+      for(const [key,heading] of Object.entries(headings)){
+        if(state.category&&state.category!==key)continue;
+        const group=value.volumes.filter(v=>v.category===key);
+        target.append(el('h3','group',`${heading} — ${group.length}`));
+        for(const v of group)target.append(volumeCard(v));
+      }
+    }
+    function card(item){
+      const node=el('article',`card ${item.status}`);
+      const head=el('div','card-head');const id=el('div','id',`GA ${item.ga}`);id.append(kindBadge(item.category));head.append(id,el('span',`status ${item.status}`,item.status));node.append(head);
+      node.append(el('h2','title',item.title),el('div','meta',item.subtitle));
+      if(item.scope)node.append(el('div','scope',item.scope));
+      if(item.detail){const box=el('div','source');box.append(marked(item.detail,item.highlight));node.append(box)}
+      const to=el('p','rationale');to.append(el('span','label',state.kind==='refs'?'Points to':state.kind==='documents'?'Volume':'Subject'),item.target);node.append(to);
+      if(/^https?:/.test(item.url||'')){const a=el('a','subtle','Open the lecture');a.href=item.url;a.target='_blank';a.rel='noreferrer';node.append(a)}
+      node.append(volumePanel(item.ga,item.category));
+      const actions=el('div','actions');const message=el('span','fail');
+      const act=async body=>{const buttons=[...node.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{await send({key:item.key,...body});await load()}catch(error){message.textContent=error.message;buttons.forEach(b=>b.disabled=false)}};
+      for(const [caption,status,cls] of [['Approve','approved','approve'],['Reject','rejected','reject'],['Back to proposed','proposed','']]){
+        if(status===item.status||(status==='approved'&&item.needs_target))continue;
+        const b=el('button',cls,caption);b.type='button';b.onclick=()=>act({status});actions.append(b);
+      }
+      if(state.kind==='refs'){
+        const ga=el('input','small');ga.placeholder='GA';ga.setAttribute('aria-label','Target GA volume');
+        const lecture=el('input','small');lecture.placeholder='Lecture ID';lecture.setAttribute('aria-label','Target lecture ID');
+        const set=el('button','','Set target and approve');set.type='button';set.onclick=()=>{if(ga.value.trim()||lecture.value.trim())act({ga:ga.value.trim(),lecture_id:lecture.value.trim()});else message.textContent='Enter a GA or a lecture ID.'};
+        actions.append(ga,lecture,set);
+      }
+      actions.append(message);node.append(actions);return node;
+    }
+    $('approve-page').onclick=async()=>{
+      const ready=state.items.filter(i=>!i.needs_target);
+      if(!confirm(`Approve ${ready.length} entries on this page?`))return;
+      $('approve-page').disabled=true;
+      try{for(const item of ready)await send({key:item.key,status:'approved'});await load()}
+      catch(error){await load();fail(`Stopped: ${error.message}`)}
+      finally{$('approve-page').disabled=false}
+    };
+    $('previous').onclick=()=>{state.offset=Math.max(0,state.offset-50);load()};
+    $('next').onclick=()=>{state.offset+=50;load()};
+    $('status').onchange=e=>{state.status=e.target.value;state.offset=0;load()};
+    $('category').onchange=e=>{state.category=e.target.value;state.offset=0;load()};
+    let timer;for(const [id,key] of [['search','q'],['ga','ga']])$(id).oninput=e=>{clearTimeout(timer);timer=setTimeout(()=>{state[key]=e.target.value.trim();state.offset=0;load()},250)};
+    load();
+  </script>
+</body>
+</html>

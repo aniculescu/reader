@@ -27,7 +27,7 @@
   </style>
 </head>
 <body>
-  <header><p class="eyebrow">Editorial decision ledger</p><h1 id="page-title">Correction review</h1><p id="description">Review each source-backed proposal. Your comments and decisions save locally as you submit them.</p></header>
+  <header><nav style="margin-bottom:16px"><a href="/words" aria-current="page" style="color:#fff;font-weight:700;margin-right:18px">Word choices</a><a href="/catalog" style="color:#b9d3d8">Catalog</a></nav><p class="eyebrow">Editorial decision ledger</p><h1 id="page-title">Correction review</h1><p id="description">Review each source-backed proposal. Your comments and decisions save locally as you submit them.</p></header>
   <main>
     <div id="error" role="alert" hidden></div>
     <div class="topline"><div><div id="summary" class="summary">Loading review…</div><div class="progress" aria-label="Review progress"><span id="progress-fill"></span></div><div id="progress-caption" class="subtle"></div></div><a class="export" href="/api/export" download="editorial-decisions.json">Export decisions JSON</a></div>
@@ -79,7 +79,7 @@
     }
     document.querySelectorAll('.filter').forEach(button=>button.addEventListener('click',()=>{state.filter=button.dataset.filter;render()}));
     $('search').addEventListener('input',event=>{state.query=event.target.value.trim().toLocaleLowerCase();render()});
-    (async()=>{try{const response=await fetch('/api/items');if(!response.ok)throw Error(`HTTP ${response.status}`);const data=await response.json();state.items=data.items;state.decisions=data.decisions||{};document.title=data.title||'Editorial correction review';$('page-title').textContent=data.title||'Correction review';if(data.description)$('description').textContent=data.description;render()}catch(error){fail(`Could not load corrections: ${error.message}`)}})();
+    (async()=>{try{const modes=await (await fetch('/api/modes')).json();if(!modes.wording){$('summary').textContent='No word choices are loaded';$('items').append(el('div','empty','Restart the app with --items and --decisions to review a set of word choices.'));return}const response=await fetch('/api/items');if(!response.ok)throw Error(`HTTP ${response.status}`);const data=await response.json();state.items=data.items;state.decisions=data.decisions||{};document.title=data.title||'Editorial correction review';$('page-title').textContent=data.title||'Correction review';if(data.description)$('description').textContent=data.description;render()}catch(error){fail(`Could not load corrections: ${error.message}`)}})();
   </script>
 </body>
 </html>

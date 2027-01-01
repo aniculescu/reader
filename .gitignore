@@ -2,6 +2,7 @@
 lectureData.txt
 *.html
 !scripts/editorial_review.html
+!scripts/catalog_review.html
 rsarchive_tafeln/
 *.csv
 !rsarchive/catalog/lectures.csv
