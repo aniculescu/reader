@@ -156,6 +156,36 @@ _BARE_BLOCKQUOTE = re.compile(
     re.I | re.S,
 )
 
+# MathJax (GA 295's seminars on arithmetic and geometry). Display equations are sometimes
+# set between paragraphs with no <p> of their own, which the paragraph walk never reads.
+_BARE_EQUATION = re.compile(r"(</p>\s*)(\$\$(?:(?!\$\$|<).)+?\$\$)(?=\s*<)", re.S)
+_MATH = re.compile(r"\$\$(.+?)\$\$|\\\((.+?)\\\)", re.S)
+_SUPER = str.maketrans("0123456789n", "⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ")
+_SUB = str.maketrans("0123456789mn", "₀₁₂₃₄₅₆₇₈₉ₘₙ")
+
+
+def _tex_to_text(tex: str) -> str:
+    """The simple LaTeX the pages use, as the Unicode text a browser's rendering reads."""
+    def frac(m):
+        top, bottom = (f"({x})" if re.search(r"[\s·+−-]", x.strip()) else x.strip()
+                       for x in m.group(1, 2))
+        return f"{top}/{bottom}"
+
+    t = tex.strip()
+    t = re.sub(r"\\dot\s*\{?(\w)\}?", "\\1\u0307", t)
+    for command, char in ((r"\cdot", "·"), (r"\ldots", "…"), (r"\qquad", "\u2003\u2003")):
+        t = re.sub(re.escape(command) + r"(?![a-zA-Z])", char, t)
+    t = re.sub(r"\\frac\{([^{}]*)\}\{([^{}]*)\}", frac, t)
+    t = re.sub(r"\^\{?([0-9n]+)\}?", lambda m: m.group(1).translate(_SUPER), t)
+    t = re.sub(r"_\{?([0-9mn]+)\}?", lambda m: m.group(1).translate(_SUB), t)
+    return t
+
+
+def _render_math(html_text: str) -> str:
+    html_text = _BARE_EQUATION.sub(r"\1<p>\2</p>", html_text)
+    return _MATH.sub(lambda m: _tex_to_text(m.group(1) or m.group(2)), html_text)
+
+
 # A numbered or bulleted list in the article (GA 121, 7 and 8 June 1910: the members of
 # man and the hierarchies; GA 11: each chapter's closing summary, nested, numbered I, II…).
 # The paragraph walk reads only <p>, so every list was lost. Before the walk each item
@@ -637,6 +667,7 @@ def extract_body(page_html: str) -> Tuple[List[Block], List[Footnote]]:
     content = _CONTENT_OPEN.search(page)
     if content:                                              # close unclosed paragraphs
         rest = _UNCLOSED_P.sub(r"\1</p>\2", page[content.end():])
+        rest = _render_math(rest)                                  # MathJax to plain text
         rest = _lists_to_paragraphs(rest)                          # one <p> per list item
         rest = _BARE_BLOCKQUOTE.sub(r"\1\2<p>\3</p>\4\5", rest)   # give a bare verse its <p>
         page = page[:content.end()] + rest

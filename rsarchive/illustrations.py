@@ -280,14 +280,17 @@ def embed_illustration(
             f"Paragraph starting with {anchor!r} not found in that lecture."
         )
 
-    # idempotency: drawing already right before (or, for a closing sketch, after) target?
-    if before_prefix:
-        if target > 0 and "<w:drawing" in paras[target - 1].group(0):
-            print("A drawing already precedes the target paragraph — skipping.")
+    # idempotency: this image already among the drawings right before (or, for a closing
+    # sketch, after) the target? Another drawing there does not count: two sketches can
+    # share an anchor (GA 295), and the second then follows the first.
+    named = 'name="%s"' % os.path.basename(image)
+    step = -1 if before_prefix else 1
+    i, last = target + step, target
+    while 0 <= i < len(paras) and "<w:drawing" in paras[i].group(0):
+        if named in paras[i].group(0):
+            print("This drawing is already at the target paragraph — skipping.")
             return
-    elif target + 1 < len(paras) and "<w:drawing" in paras[target + 1].group(0):
-        print("A drawing already follows the target paragraph — skipping.")
-        return
+        i, last = i + step, i
 
     # add media + relationship
     media_name = next_media_name(names, ext)
@@ -306,7 +309,7 @@ def embed_illustration(
     keep_next = bool(before_prefix) and is_figure_label(para_text(paras[target].group(0)))
     para_xml = drawing_paragraph(rid, cx, cy, did, did + 1, os.path.basename(image),
                                  keep_next=keep_next)
-    insert_at = paras[target].start() if before_prefix else paras[target].end()
+    insert_at = paras[target].start() if before_prefix else paras[last].end()
     new_doc = doc[:insert_at] + para_xml + doc[insert_at:]
 
     ET.fromstring(new_doc)  # well-formedness

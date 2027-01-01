@@ -148,6 +148,34 @@ def png_of(width, height):
             + width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x06\x00\x00\x00")
 
 
+class SharedAnchorTest(unittest.TestCase):
+    """Two sketches with no text between them anchor to one paragraph (GA 295's Third
+    Seminar Discussion): both are embedded, in order, and a re-run adds neither again."""
+
+    def test_both_are_embedded_in_order_and_only_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            docx = os.path.join(tmp, "in.docx")
+            with zipfile.ZipFile(docx, "w") as z:
+                z.writestr("[Content_Types].xml", CT)
+                z.writestr("_rels/.rels", PKG_RELS)
+                z.writestr("word/_rels/document.xml.rels", DOC_RELS)
+                z.writestr("word/document.xml", DOC)
+                z.writestr("word/styles.xml", '<?xml version="1.0"?><w:styles xmlns:w='
+                           '"http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>')
+            pngs = [os.path.join(tmp, n) for n in ("06.png", "06a.png")]
+            for path in pngs:
+                with open(path, "wb") as f:
+                    f.write(PNG)
+            for _ in range(2):
+                for path in pngs:
+                    illustrations.embed_illustration(docx, path, "Description of the Rounds",
+                                                     "[ 16 ] Here is how")
+            with zipfile.ZipFile(docx) as z:
+                doc = z.read("word/document.xml").decode()
+            self.assertEqual(re.findall(r'<wp:docPr id="\d+" name="([^"]+)"', doc),
+                             ["06.png", "06a.png"])
+
+
 class SketchWidthTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()

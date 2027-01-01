@@ -311,7 +311,7 @@ All modules live in `rsarchive/`; import siblings as `from rsarchive.X import ..
 - **Ornament** reuses the template's `rId11`; `docPr`/pic ids start at
   `max(900000001, max_existing_drawing_id + 1)`.
 - **Idempotency.** Skip a lecture whose escaped `Heading1` title is already in
-  `document.xml`; skip a sketch if a `<w:drawing` already precedes the anchor; skip a tafel
+  `document.xml`; skip a sketch if that image is already among the drawings before the anchor; skip a tafel
   note if the `⟦TEMP-TAFEL⟧` marker already follows the heading.
 - **Ordering** in a doc = chronological ascending (`Lecture.sort_key()`; unknown dates last),
   unless `--volume-order`, `--book` or a compilation keeps the source order.

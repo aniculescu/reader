@@ -90,6 +90,22 @@ class ParseTestBase(unittest.TestCase):
 
 # ------------------------------------------------------------------- div.English
 
+class TestMath(unittest.TestCase):
+    """GA 295's MathJax: equations set between paragraphs are kept, and the LaTeX reads as
+    text."""
+
+    PAGE = ('<html><body><div class="contentBegins"><p>If we subtract \\(b\\) from '
+            '\\(a\\), we get \\(r_1.\\)</p>\n\n$$r_1 = a - b$$\n\n'
+            '<p>$$Z = \\frac{K \\cdot P \\cdot T}{100}$$</p>'
+            '<p>\\(a \\cdot a = a^2, \\frac{a}{b} = n\\)</p></div></body></html>')
+
+    def test_every_equation_is_kept_as_readable_text(self):
+        blocks, _ = extract_body(self.PAGE)
+        self.assertEqual(["".join(r.text for r in b.runs) for b in blocks],
+                         ["If we subtract b from a, we get r₁.", "r₁ = a - b",
+                          "Z = (K · P · T)/100", "a · a = a², a/b = n"])
+
+
 class TestDivEnglishExtraction(ParseTestBase):
     """Prefer the clean div.English column; ignore the German column, short
     paragraphs (<40 chars), and out-of-column boilerplate."""

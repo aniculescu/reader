@@ -49,7 +49,7 @@ don't drift.
   `external_attr`, `internal_attr`, `create_system`; only substitute changed parts. Always
   validate generated XML with `ElementTree.fromstring` before writing.
 * **Idempotency.** Skip a lecture whose escaped Heading1 title already appears in
-  `document.xml`. Skip an illustration if a `<w:drawing` already precedes the target
+  `document.xml`. Skip an illustration if the same image already precedes the target
   paragraph. Skip a tafel note if the `⟦TEMP-TAFEL⟧` marker already follows the heading.
 * **Ordering** of lectures in a doc = **chronological ascending** (earliest date first;
   unknown dates last) — use `Lecture.sort_key()`.
